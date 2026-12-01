@@ -51,8 +51,12 @@ const ProductPage = () => {
       toast({ title: "This option is unavailable", variant: "destructive" });
       return;
     }
-    addItem(product, selectedSize, variant.id);
-    toast({ title: "Added to bag", description: `${product.name} (${selectedSize})` });
+    try {
+      addItem(product, selectedSize, variant.id);
+      toast({ title: "Added to bag", description: `${product.name} (${selectedSize})` });
+    } catch (error) {
+      toast({ title: "Could not add this option", description: error instanceof Error ? error.message : "Please try again.", variant: "destructive" });
+    }
   };
 
   return (
@@ -99,7 +103,7 @@ const ProductPage = () => {
 
             {/* Size selector */}
             <div>
-              <p className="text-sm font-sans font-medium text-foreground mb-3">Size</p>
+              <p className="text-sm font-sans font-medium text-foreground mb-3">{product.variants?.some((variant) => variant.options.length > 1) ? "Choose an option" : "Size"}</p>
               <div className="flex flex-wrap gap-2">
                 {product.sizes.map((size) => (
                   <button
