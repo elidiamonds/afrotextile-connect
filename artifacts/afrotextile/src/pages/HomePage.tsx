@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowRight, Search, Star, ShieldCheck, Truck, Globe, BadgeCheck, Quote, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -351,7 +350,7 @@ const HomePage = () => {
           </p>
           <div className="mx-auto max-w-md border border-border bg-background px-5 py-4 text-sm text-muted-foreground" role="status">
             Newsletter sign-up will be available here once the subscription service is connected. No email address is collected yet.
-          </div>   </form>
+          </div>
         </div>
       </section>
     </div>
