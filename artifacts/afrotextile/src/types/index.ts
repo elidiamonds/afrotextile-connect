@@ -9,6 +9,8 @@ export interface Product {
   vendorId: string;
   sizes: string[];
   fabricType: string;
+  location?: string;
+  tags?: string[];
   description: string;
   rating: number;
   reviews: number;
