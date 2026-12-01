@@ -27,7 +27,7 @@ const ProductCard = ({ product }: ProductCardProps) => {
   };
 
   const handleAddToBag = () => {
-    if (product.sizes.length > 1) {
+    if ((product.variants?.length ?? product.sizes.length) > 1) {
       toast.info("Choose your option", { description: "Select a size or variant on the product page." });
       navigate(`/product/${product.id}`);
       return;
