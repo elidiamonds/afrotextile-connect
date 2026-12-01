@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import {
   Star,
@@ -6,6 +7,7 @@ import {
   MessageCircle,
   ArrowLeft,
   Package,
+  Bookmark,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import ProductCard from "@/components/ProductCard";
@@ -15,8 +17,23 @@ import {
 } from "@workspace/api-client-react";
 import { mapApiProduct } from "@/lib/product-mapper";
 
+const SAVED_VENDORS_KEY = "afrotextile-saved-vendors-v1";
+
+function readSavedVendors(): string[] {
+  try {
+    const saved = localStorage.getItem(SAVED_VENDORS_KEY);
+    const parsed: unknown = saved ? JSON.parse(saved) : [];
+    return Array.isArray(parsed)
+      ? parsed.filter((id): id is string => typeof id === "string")
+      : [];
+  } catch {
+    return [];
+  }
+}
+
 const VendorPage = () => {
   const { id } = useParams<{ id: string }>();
+  const [savedVendorIds, setSavedVendorIds] = useState<string[]>(readSavedVendors);
   const {
     data: storedVendor,
     isLoading,
@@ -38,8 +55,22 @@ const VendorPage = () => {
         rating: 0,
         verified: storedVendor.status === "approved",
       }
-      : undefined;
+    : undefined;
   const vendorProducts = (storedVendor?.products ?? []).map(mapApiProduct);
+  const isSaved = vendor ? savedVendorIds.includes(vendor.id) : false;
+
+  const toggleSavedVendor = () => {
+    if (!vendor) return;
+    const next = isSaved
+      ? savedVendorIds.filter((savedId) => savedId !== vendor.id)
+      : [...savedVendorIds, vendor.id];
+    setSavedVendorIds(next);
+    try {
+      localStorage.setItem(SAVED_VENDORS_KEY, JSON.stringify(next));
+    } catch {
+      // The current page state still updates when browser storage is unavailable.
+    }
+  };
 
   if (isLoading) {
     return (
@@ -133,14 +164,30 @@ const VendorPage = () => {
               </p>
             </div>
             <div className="flex gap-2 w-full md:w-auto">
-              <Button variant="hero" className="flex-1 md:flex-none">
-                <MessageCircle className="w-4 h-4 mr-2" /> Message
+              <Button
+                type="button"
+                variant="hero"
+                className="flex-1 md:flex-none"
+                disabled
+                title="Direct vendor messaging is not available yet."
+              >
+                <MessageCircle className="w-4 h-4 mr-2" /> Messaging soon
               </Button>
-              <Button variant="heroOutline" className="flex-1 md:flex-none">
-                Follow
+              <Button
+                type="button"
+                variant="heroOutline"
+                className="flex-1 md:flex-none"
+                onClick={toggleSavedVendor}
+                aria-pressed={isSaved}
+              >
+                <Bookmark className="w-4 h-4 mr-2" />
+                {isSaved ? "Saved" : "Save vendor"}
               </Button>
             </div>
           </div>
+          <p className="mt-5 border-t border-border pt-3 text-xs text-muted-foreground">
+            Saved vendors are stored on this device only. Account syncing and direct messaging are not available yet.
+          </p>
         </div>
 
         <div className="mb-8">
