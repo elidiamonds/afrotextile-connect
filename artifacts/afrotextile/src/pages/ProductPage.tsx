@@ -81,8 +81,8 @@ const ProductPage = () => {
 
             <div className="flex items-center gap-3">
               <span className="text-2xl font-sans font-bold text-primary">{formatMoney(selectedVariant?.price ?? product.price, selectedVariant?.currencyCode ?? product.currencyCode)}</span>
-              {product.originalPrice && (
-                <span className="text-lg font-sans text-muted-foreground line-through">{formatMoney(product.originalPrice, product.currencyCode)}</span>
+              {(selectedVariant?.originalPrice ?? product.originalPrice) && (
+                <span className="text-lg font-sans text-muted-foreground line-through">{formatMoney(selectedVariant?.originalPrice ?? product.originalPrice ?? 0, selectedVariant?.currencyCode ?? product.currencyCode)}</span>
               )}
             </div>
 
@@ -140,7 +140,7 @@ const ProductPage = () => {
 
             <div className="pt-4 border-t border-border text-sm text-muted-foreground font-sans space-y-1">
               <p>{product.inStock ? "✓ In Stock" : "✗ Out of Stock"}</p>
-              <p>Free shipping on orders over $200</p>
+              <p>Shipping, taxes and delivery options are calculated at checkout.</p>
             </div>
           </div>
         </div>
