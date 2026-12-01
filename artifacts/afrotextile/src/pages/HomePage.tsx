@@ -19,7 +19,6 @@ const HomePage = () => {
   const trending = products.filter((p) => p.isTrending);
   const newArrivals = products.filter((p) => p.isNew);
   const nigerianEdit = products.filter((p) => p.category === "Nigerian Styles");
-  const [email, setEmail] = useState("");
   const [search, setSearch] = useState("");
   const navigate = useNavigate();
 
@@ -348,19 +347,11 @@ const HomePage = () => {
           <span className="font-sans text-xs uppercase tracking-[0.3em] text-primary">Stay Connected</span>
           <h2 className="text-3xl md:text-4xl font-serif font-bold text-foreground mt-3 mb-4">Join the Movement</h2>
           <p className="text-muted-foreground font-sans mb-8">
-            Exclusive drops, vendor spotlights, and member-only offers — straight to your inbox.
+            Exclusive drops, vendor spotlights, and member-only offers. Newsletter registration is being prepared.
           </p>
-          <form onSubmit={(e) => { e.preventDefault(); setEmail(""); }} className="flex flex-col sm:flex-row gap-3 max-w-md mx-auto">
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="Your email address"
-              className="flex-1 h-11 px-4 rounded-sm bg-muted border border-border text-foreground placeholder:text-muted-foreground font-sans text-sm focus:outline-none focus:border-primary transition-colors"
-              required
-            />
-            <Button variant="hero" className="h-11 px-6">Subscribe</Button>
-          </form>
+          <div className="mx-auto max-w-md border border-border bg-background px-5 py-4 text-sm text-muted-foreground" role="status">
+            Newsletter sign-up will be available here once the subscription service is connected. No email address is collected yet.
+          </div>   </form>
         </div>
       </section>
     </div>
