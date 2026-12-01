@@ -67,6 +67,8 @@ const ShopPage = () => {
       getShopifyProducts({
         q: requestParams.q,
         productType: requestParams.category,
+        location: requestParams.location,
+        fabricType: requestParams.fabricType,
         minPrice: requestParams.minPrice,
         maxPrice: requestParams.maxPrice,
         available: requestParams.inStock,
@@ -100,12 +102,17 @@ const ShopPage = () => {
       return;
     }
     setPage(1);
+    setPageCursors({});
   }, [category, fabric, location, maxPrice, minPrice, query, sort, stock]);
 
   const filtered = useMemo(() => {
     let result = [...marketplaceProducts];
     if (category !== "All") result = result.filter((p) => p.category === category);
-    if (fabric !== "All") result = result.filter((p) => p.fabricType === fabric);
+    if (fabric !== "All") result = result.filter((p) => p.fabricType.toLowerCase() === fabric.toLowerCase() || p.tags?.some((tag) => tag.toLowerCase() === fabric.toLowerCase()));
+    if (location.trim()) {
+      const wantedLocation = location.trim().toLowerCase();
+      result = result.filter((p) => p.location?.toLowerCase() === wantedLocation || p.tags?.some((tag) => tag.toLowerCase() === `location: ${wantedLocation}`));
+    }
     if (query.trim()) {
       const needle = query.trim().toLowerCase();
       result = result.filter((p) =>
@@ -124,7 +131,7 @@ const ShopPage = () => {
       default: break;
     }
     return result;
-  }, [category, fabric, maxPrice, minPrice, marketplaceProducts, query, sort, stock]);
+  }, [category, fabric, location, maxPrice, minPrice, marketplaceProducts, query, sort, stock]);
 
   const clearFilters = () => {
     setQuery("");
