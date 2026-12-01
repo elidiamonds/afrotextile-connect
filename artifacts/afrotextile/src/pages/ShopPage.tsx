@@ -31,7 +31,11 @@ const ShopPage = () => {
     return value === "true" ? "in-stock" : value === "false" ? "sold-out" : "all";
   });
   const [page, setPage] = useState(() => Math.max(1, Number(searchParams.get("page")) || 1));
-  const [pageCursors, setPageCursors] = useState<Record<number, string | undefined>>({});
+  const [pageCursors, setPageCursors] = useState<Record<number, string | undefined>>(() => {
+    const initialCursor = searchParams.get("after");
+    const initialPage = Math.max(1, Number(searchParams.get("page")) || 1);
+    return initialCursor && initialPage > 1 ? { [initialPage]: initialCursor } : {};
+  });
   const hasMounted = useRef(false);
 
   const requestParams = useMemo(() => {
@@ -93,8 +97,9 @@ const ShopPage = () => {
     if (stock !== "all") next.set("inStock", stock === "in-stock" ? "true" : "false");
     if (sort !== "latest") next.set("sort", sort);
     if (page > 1) next.set("page", String(page));
+    if (page > 1 && pageCursors[page]) next.set("after", pageCursors[page]!);
     setSearchParams(next, { replace: true });
-  }, [category, fabric, location, maxPrice, minPrice, page, query, setSearchParams, sort, stock]);
+  }, [category, fabric, location, maxPrice, minPrice, page, pageCursors, query, setSearchParams, sort, stock]);
 
   useEffect(() => {
     if (!hasMounted.current) {
