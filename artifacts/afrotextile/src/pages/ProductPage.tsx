@@ -39,6 +39,7 @@ const ProductPage = () => {
   }
 
   const wished = isWished(product.id);
+  const selectedVariant = selectedSize ? variantForSize(product, selectedSize) : undefined;
 
   const handleAddToCart = () => {
     if (!selectedSize) {
@@ -75,7 +76,7 @@ const ProductPage = () => {
             </div>
 
             <div className="flex items-center gap-3">
-              <span className="text-2xl font-sans font-bold text-primary">{formatMoney(product.price, product.currencyCode)}</span>
+              <span className="text-2xl font-sans font-bold text-primary">{formatMoney(selectedVariant?.price ?? product.price, selectedVariant?.currencyCode ?? product.currencyCode)}</span>
               {product.originalPrice && (
                 <span className="text-lg font-sans text-muted-foreground line-through">{formatMoney(product.originalPrice, product.currencyCode)}</span>
               )}
@@ -103,8 +104,11 @@ const ProductPage = () => {
                 {product.sizes.map((size) => (
                   <button
                     key={size}
+                    type="button"
+                    aria-pressed={selectedSize === size}
+                    disabled={!variantForSize(product, size)?.availableForSale}
                     onClick={() => setSelectedSize(size)}
-                    className={`min-w-[48px] h-10 px-3 rounded-sm border text-sm font-sans transition-colors ${
+                    className={`min-w-[48px] h-10 px-3 rounded-sm border text-sm font-sans transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
                       selectedSize === size
                         ? "border-primary bg-primary text-primary-foreground"
                         : "border-border bg-muted text-foreground hover:border-primary"
