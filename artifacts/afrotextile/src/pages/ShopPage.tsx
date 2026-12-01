@@ -66,7 +66,7 @@ const ShopPage = () => {
     isError,
     refetch,
   } = useQuery({
-    queryKey: ["shopify-products", requestParams],
+    queryKey: ["shopify-products", requestParams, pageCursors[page]],
     queryFn: () =>
       getShopifyProducts({
         q: requestParams.q,
