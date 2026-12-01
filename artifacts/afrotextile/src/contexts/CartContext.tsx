@@ -33,10 +33,18 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!resolvedMerchandiseId) {
       throw new Error("This product does not have a purchasable Shopify variant.");
     }
+    const selectedVariant = product.variants?.find((variant) => variant.id === resolvedMerchandiseId);
+    if (!selectedVariant || !selectedVariant.availableForSale) {
+      throw new Error("This option is currently unavailable.");
+    }
     setItems((prev) => {
       const existing = prev.find((i) => i.merchandiseId === resolvedMerchandiseId);
+      const nextQuantity = (existing?.quantity ?? 0) + 1;
+      if (selectedVariant.quantityAvailable !== undefined && nextQuantity > selectedVariant.quantityAvailable) {
+        throw new Error("The requested quantity exceeds available stock.");
+      }
       const next = existing
-        ? prev.map((i) => i.merchandiseId === resolvedMerchandiseId ? { ...i, quantity: i.quantity + 1 } : i)
+        ? prev.map((i) => i.merchandiseId === resolvedMerchandiseId ? { ...i, quantity: nextQuantity } : i)
         : [...prev, { product, size, quantity: 1, merchandiseId: resolvedMerchandiseId }];
       localStorage.setItem("afrotextile-shopify-cart-v1", JSON.stringify(next));
       return next;
@@ -54,7 +62,12 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const updateQuantity = useCallback((productId: string, size: string, quantity: number) => {
     if (quantity <= 0) return removeItem(productId, size);
     setItems((prev) => {
-      const next = prev.map((i) => i.product.id === productId && i.size === size ? { ...i, quantity } : i);
+      const next = prev.map((i) => {
+        if (i.product.id !== productId || i.size !== size) return i;
+        const variant = i.product.variants?.find((candidate) => candidate.id === i.merchandiseId);
+        const safeQuantity = variant?.quantityAvailable !== undefined ? Math.min(quantity, variant.quantityAvailable) : quantity;
+        return { ...i, quantity: safeQuantity };
+      });
       localStorage.setItem("afrotextile-shopify-cart-v1", JSON.stringify(next));
       return next;
     });
@@ -63,7 +76,10 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const clearCart = useCallback(() => persist([]), []);
 
   const totalItems = items.reduce((sum, i) => sum + i.quantity, 0);
-  const totalPrice = items.reduce((sum, i) => sum + i.product.price * i.quantity, 0);
+  const totalPrice = items.reduce((sum, item) => {
+    const variant = item.product.variants?.find((candidate) => candidate.id === item.merchandiseId);
+    return sum + (variant?.price ?? item.product.price) * item.quantity;
+  }, 0);
 
   return (
     <CartContext.Provider value={{ items, addItem, removeItem, updateQuantity, clearCart, totalItems, totalPrice }}>
