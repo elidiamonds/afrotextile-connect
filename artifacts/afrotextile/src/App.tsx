@@ -14,7 +14,6 @@ import AboutPage from "@/pages/AboutPage";
 import ContactPage from "@/pages/ContactPage";
 import VendorPage from "@/pages/VendorPage";
 import VendorOnboardingPage from "@/pages/VendorOnboardingPage";
-import VendorPortalPage from "@/pages/VendorPortalPage";
 import StyleLabPage from "@/pages/StyleLabPage";
 import TrendDeskPage from "@/pages/TrendDeskPage";
 import NotFound from "./pages/NotFound.tsx";
@@ -74,7 +73,7 @@ const App = () => (
                     <Route path="/contact" element={<ContactPage />} />
                     <Route path="/store/:id" element={<VendorPage />} />
                     <Route path="/vendor" element={<VendorOnboardingPage />} />
-                    <Route path="/vendor/portal" element={<VendorPortalPage />} />
+                    <Route path="/vendor/portal" element={<Navigate to="/vendor" replace />} />
                     <Route
                       path="/vendor/onboard"
                       element={<VendorOnboardingPage />}
