@@ -136,6 +136,7 @@ export function mapShopifyProduct(product: ShopifyProduct): Product {
       const size = variant.options.find(
         (option) => option.name.toLowerCase() === "size",
       )?.value;
+      if (variant.options.length > 1) return variant.title;
       return size ?? (variant.title === "Default Title" ? "One size" : variant.title);
     })
     .filter((value, index, values) => values.indexOf(value) === index);
@@ -181,7 +182,8 @@ export function variantForSize(product: Product, size: string): ProductVariant |
         (option) => option.name.toLowerCase() === "size" && option.value === size,
       ),
     ) ??
-    product.variants?.find((variant) => variant.title === size)
+    product.variants?.find((variant) => variant.title === size) ??
+    (size === "One size" && product.variants?.length === 1 ? product.variants[0] : undefined)
   );
 }
 
