@@ -28,6 +28,7 @@ export interface ProductVariant {
   id: string;
   title: string;
   price: number;
+  originalPrice?: number;
   currencyCode: string;
   availableForSale: boolean;
   quantityAvailable?: number;
