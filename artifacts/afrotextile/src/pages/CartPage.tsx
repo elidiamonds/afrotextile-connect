@@ -89,14 +89,14 @@ const CartPage = () => {
                       <span className="w-6 text-center text-sm">{item.quantity}</span>
                       <button
                         onClick={() => updateQuantity(item.product.id, item.size, item.quantity + 1)}
-                        disabled={item.product.inventory !== undefined && item.quantity >= item.product.inventory}
+                        disabled={(() => { const variant = item.product.variants?.find((candidate) => candidate.id === item.merchandiseId); return variant?.quantityAvailable !== undefined && item.quantity >= variant.quantityAvailable; })()}
                         className="flex h-8 w-8 items-center justify-center text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
                         aria-label="Increase quantity"
                       >
                         <Plus className="h-3 w-3" />
                       </button>
                     </div>
-                    <span className="text-sm font-semibold text-primary">${(item.product.price * item.quantity).toFixed(2)}</span>
+                    <span className="text-sm font-semibold text-primary">{formatMoney((item.product.variants?.find((variant) => variant.id === item.merchandiseId)?.price ?? item.product.price) * item.quantity, item.product.currencyCode)}</span>
                   </div>
                 </div>
               </div>
