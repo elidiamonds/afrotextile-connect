@@ -123,6 +123,9 @@ export function mapShopifyProduct(product: ShopifyProduct): Product {
     id: variant.id,
     title: variant.title,
     price: Number(variant.price.amount),
+    originalPrice: variant.compareAtPrice && Number(variant.compareAtPrice.amount) > Number(variant.price.amount)
+      ? Number(variant.compareAtPrice.amount)
+      : undefined,
     currencyCode: variant.price.currencyCode,
     availableForSale: variant.availableForSale,
     quantityAvailable: variant.quantityAvailable ?? undefined,
