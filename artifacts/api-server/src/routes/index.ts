@@ -5,7 +5,7 @@ import vendorsRouter from "./vendors";
 import ordersRouter from "./orders";
 import storageRouter from "./storage";
 import shopifyRouter from "./shopify";
-import shopifyVendorCatalogRouter from "./shopifyVendorCatalog";
+import shopifyVendorCatalogRouter from "./shopifyVendorCatalog";\nimport vendorFollowsRouter from "./vendorFollows";\nimport vendorMessagingRouter from "./vendorMessaging";
 
 const router: IRouter = Router();
 
@@ -15,6 +15,6 @@ router.use(vendorsRouter);
 router.use(ordersRouter);
 router.use(storageRouter);
 router.use(shopifyRouter);
-router.use(shopifyVendorCatalogRouter);
+router.use(shopifyVendorCatalogRouter);\nrouter.use(vendorFollowsRouter);\nrouter.use(vendorMessagingRouter);
 
 export default router;
