@@ -1,4 +1,5 @@
-import { sql } from "drizzle-orm";\nimport { text, timestamp, index } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { text, timestamp, index } from "drizzle-orm/pg-core";
 import { vendorConversationsTable } from "./vendorConversations";
 import { table } from "./table";
 
