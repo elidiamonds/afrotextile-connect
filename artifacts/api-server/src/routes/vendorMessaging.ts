@@ -1,6 +1,6 @@
 import { Router, type IRouter, type Request } from "express";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
-import { getAuth } from "@clerk/express";
+import { clerkClient, getAuth } from "@clerk/express";
 import { z } from "zod";
 import { db, vendorConversationsTable, vendorMessagesTable, vendorsTable } from "@workspace/db";
 
@@ -25,7 +25,10 @@ router.get("/messages/conversations", async (req, res): Promise<void> => {
     .orderBy(desc(vendorConversationsTable.updatedAt));
   const enriched = await Promise.all(rows.map(async (row) => {
     const [latest] = await db.select({ body: vendorMessagesTable.body, createdAt: vendorMessagesTable.createdAt, senderUserId: vendorMessagesTable.senderUserId }).from(vendorMessagesTable).where(eq(vendorMessagesTable.conversationId, row.id)).orderBy(desc(vendorMessagesTable.createdAt)).limit(1);
-    return { id: row.id, vendorId: row.vendorId, vendorName: row.vendorName, createdAt: row.createdAt, updatedAt: row.updatedAt, latestMessage: latest ?? null };
+    const title = row.customerUserId === user
+      ? row.vendorName
+      : await clerkClient.users.getUser(row.customerUserId).then((profile) => [profile.firstName, profile.lastName].filter(Boolean).join(" ") || "Customer").catch(() => "Customer");
+    return { id: row.id, vendorId: row.vendorId, title, createdAt: row.createdAt, updatedAt: row.updatedAt, latestMessage: latest ?? null };
   }));
   res.json(enriched);
 });
