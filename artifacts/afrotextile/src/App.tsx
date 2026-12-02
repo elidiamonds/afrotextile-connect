@@ -16,6 +16,7 @@ import VendorPage from "@/pages/VendorPage";
 import VendorOnboardingPage from "@/pages/VendorOnboardingPage";
 import StyleLabPage from "@/pages/StyleLabPage";
 import TrendDeskPage from "@/pages/TrendDeskPage";
+import TrendsPage from "@/pages/TrendsPage";
 import NotFound from "./pages/NotFound.tsx";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useEffect } from "react";
@@ -121,6 +122,7 @@ const App = () => (
                     />
                     <Route path="/style-lab" element={<StyleLabPage />} />
                     <Route path="/trend-desk" element={<TrendDeskPage />} />
+                    <Route path="/trends" element={<TrendsPage />} />
                     <Route path="*" element={<NotFound />} />
                   </Routes>
                 </PageTransition>
