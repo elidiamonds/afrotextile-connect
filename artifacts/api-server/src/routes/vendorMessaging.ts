@@ -25,7 +25,7 @@ router.get("/messages/conversations", async (req, res): Promise<void> => {
     .orderBy(desc(vendorConversationsTable.updatedAt));
   const enriched = await Promise.all(rows.map(async (row) => {
     const [latest] = await db.select({ body: vendorMessagesTable.body, createdAt: vendorMessagesTable.createdAt, senderUserId: vendorMessagesTable.senderUserId }).from(vendorMessagesTable).where(eq(vendorMessagesTable.conversationId, row.id)).orderBy(desc(vendorMessagesTable.createdAt)).limit(1);
-    return { ...row, latestMessage: latest ?? null, counterpartUserId: row.customerUserId === user ? row.vendorOwnerUserId : row.customerUserId };
+    return { id: row.id, vendorId: row.vendorId, vendorName: row.vendorName, createdAt: row.createdAt, updatedAt: row.updatedAt, latestMessage: latest ?? null };
   }));
   res.json(enriched);
 });
@@ -38,7 +38,7 @@ router.post("/messages/conversations", async (req, res): Promise<void> => {
   const [vendor] = await db.select({ id: vendorsTable.id, status: vendorsTable.status, ownerUserId: vendorsTable.ownerUserId }).from(vendorsTable).where(eq(vendorsTable.id, input.data.vendorId));
   if (!vendor || vendor.status !== "approved") { res.status(404).json({ error: "Approved vendor not found" }); return; }
   if (vendor.ownerUserId === user) { res.status(400).json({ error: "You cannot message your own storefront." }); return; }
-  let conversation = await db.transaction(async (tx) => {
+  const conversation = await db.transaction(async (tx) => {
     await tx.insert(vendorConversationsTable).values({ customerUserId: user, vendorId: vendor.id }).onConflictDoNothing();
     const [found] = await tx.select().from(vendorConversationsTable).where(and(eq(vendorConversationsTable.customerUserId, user), eq(vendorConversationsTable.vendorId, vendor.id)));
     if (!found) throw new Error("Conversation could not be created");
