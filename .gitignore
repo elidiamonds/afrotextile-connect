@@ -49,3 +49,8 @@ Thumbs.db
 # Replit
 .cache/
 .local/
+
+# Local package-manager stores and generated caches
+.pnpm-store/
+.npm/
+.yarn/cache/
