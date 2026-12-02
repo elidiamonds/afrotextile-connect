@@ -23,4 +23,7 @@ export * from "./productHistory";
 export * from "./orders";
 export * from "./vendorReviewerAccessHistory";
 export * from "./vendorStorefrontHistory";
-export * from "./shopifyVendorProducts";\nexport * from "./vendorFollows";\nexport * from "./vendorConversations";\nexport * from "./vendorMessages";\n
+export * from "./shopifyVendorProducts";
+export * from "./vendorFollows";
+export * from "./vendorConversations";
+export * from "./vendorMessages";
