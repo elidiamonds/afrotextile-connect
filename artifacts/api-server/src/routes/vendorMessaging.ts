@@ -2,18 +2,17 @@ import { Router, type IRouter, type Request } from "express";
 import { and, asc, count, desc, eq, gt } from "drizzle-orm";
 import { clerkClient, getAuth } from "@clerk/express";
 import { z } from "zod";
+import { isMessageRateLimited } from "./messageRateLimit";
 import { db, vendorConversationsTable, vendorMessagesTable, vendorsTable } from "@workspace/db";
 
 const router: IRouter = Router();
 const userId = (req: Request) => getAuth(req).userId ?? null;
 const messageBody = z.string().trim().min(1).max(2000);
-const MESSAGE_LIMIT_PER_MINUTE = 10;
-
 async function messageRateLimitReached(sender: string): Promise<boolean> {
   const since = new Date(Date.now() - 60_000);
   const [recent] = await db.select({ total: count() }).from(vendorMessagesTable)
     .where(and(eq(vendorMessagesTable.senderUserId, sender), gt(vendorMessagesTable.createdAt, since)));
-  return recent.total >= MESSAGE_LIMIT_PER_MINUTE;
+  return isMessageRateLimited(recent.total);
 }
 
 function respondRateLimited(res: import("express").Response): void {
