@@ -1,5 +1,5 @@
 import { Router, type IRouter, type Request } from "express";
-import { and, asc, count, desc, eq, gt } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, sql } from "drizzle-orm";
 import { clerkClient, getAuth } from "@clerk/express";
 import { z } from "zod";
 import { isMessageRateLimited } from "./messageRateLimit";
