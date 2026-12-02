@@ -1,406 +1,483 @@
-import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
-import { useQueryClient } from "@tanstack/react-query";
-import {
-  ExternalLink,
-  History,
-  Loader2,
-  RotateCcw,
-  WifiOff,
-} from "lucide-react";
-import {
-  getGetVendorQueryKey,
-  getListVendorStorefrontHistoryQueryKey,
-  useGetVendor,
-  useListVendorStorefrontHistory,
-  useUpdateVendor,
-  type VendorStorefrontHistoryEntry,
-} from "@workspace/api-client-react";
-import { Badge } from "@/components/ui/badge";
+import { useState, useMemo } from "react";
+import { Link } from "react-router-dom";
+import { Plus, Package, DollarSign, ShoppingCart, Star, TrendingUp, ArrowLeft, BadgeCheck, Store, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import VendorFormFields, {
-  type VendorForm,
-  type VendorFieldErrors,
-} from "@/components/VendorFormFields";
-import VendorProductManager from "@/components/VendorProductManager";
-import VendorOrderManager from "@/components/VendorOrderManager";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from "@/components/ui/table";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
+import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
+import { vendors, products, categories, fabricTypes } from "@/data/mock";
+import { vendorOrders, orderStatuses, statusStyles, type OrderStatus } from "@/data/vendorDashboard";
+import type { Product } from "@/types";
 
-const emptyForm: VendorForm = {
-  businessName: "",
-  contactName: "",
-  email: "",
-  phone: "",
-  location: "",
-  category: "",
-  plan: "Starter",
-  description: "",
-  logoUrl: "",
-};
-
-const storefrontHistoryFieldLabels: Record<string, string> = {
-  businessName: "Business name",
-  contactName: "Contact name",
-  phone: "Phone",
-  location: "Location",
-  category: "Category",
-  plan: "Plan",
-  description: "Brand story",
-  logoUrl: "Logo",
-};
-
-function formatStorefrontHistoryValue(value: unknown) {
-  if (value === null || value === undefined || value === "") return "None";
-  if (typeof value === "object") return JSON.stringify(value);
-  return String(value);
-}
-
-function getStorefrontFieldErrors(error: unknown): VendorFieldErrors | null {
-  if (!error || typeof error !== "object") return null;
-
-  const apiError = error as { status?: unknown; data?: unknown };
-  if (
-    apiError.status !== 422 ||
-    !apiError.data ||
-    typeof apiError.data !== "object"
-  ) {
-    return null;
-  }
-
-  const fieldErrors = (apiError.data as { fieldErrors?: unknown }).fieldErrors;
-  if (!fieldErrors || typeof fieldErrors !== "object") return null;
-
-  const validFields: Array<keyof VendorForm> = [
-    "businessName",
-    "contactName",
-    "email",
-    "phone",
-    "location",
-    "category",
-    "plan",
-    "description",
-    "logoUrl",
-  ];
-  const parsedErrors: VendorFieldErrors = {};
-  for (const field of validFields) {
-    const message = (fieldErrors as Record<string, unknown>)[field];
-    if (typeof message === "string" && message.trim()) {
-      parsedErrors[field] = message;
-    }
-  }
-
-  return Object.keys(parsedErrors).length > 0 ? parsedErrors : null;
-}
-
-function StorefrontHistoryEntry({
-  entry,
-}: {
-  entry: VendorStorefrontHistoryEntry;
-}) {
-  const changes = Object.entries(entry.changes).map(([field, change]) => {
-    const label = storefrontHistoryFieldLabels[field] ?? field;
-    return `${label}: ${formatStorefrontHistoryValue(change.from)} → ${formatStorefrontHistoryValue(change.to)}`;
-  });
-
-  return (
-    <div className="border-l-2 border-primary/40 pl-3 text-xs">
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="font-semibold uppercase tracking-wider text-foreground">
-          {entry.action}
-        </span>
-        <span className="text-muted-foreground">
-          {new Date(entry.changedAt).toLocaleString()}
-        </span>
-      </div>
-      <p className="mt-1 text-muted-foreground">By {entry.actorUserId}</p>
-      {changes.length > 0 && (
-        <ul className="mt-2 space-y-1 text-muted-foreground">
-          {changes.map((change) => (
-            <li key={change}>{change}</li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
-
-export default function VendorDashboardPage() {
-  const { id = "" } = useParams();
-  const {
-    data: vendor,
-    error,
-    isLoading,
-    isError,
-    isFetching,
-    refetch,
-  } = useGetVendor(id, {
-    query: {
-      queryKey: getGetVendorQueryKey(id),
-      retry: (failureCount, queryError) =>
-        failureCount < 3 && queryError.status !== 403,
-    },
-  });
-  const [form, setForm] = useState<VendorForm>(emptyForm);
-  const [fieldErrors, setFieldErrors] = useState<VendorFieldErrors>({});
-  const [isRetrying, setIsRetrying] = useState(false);
-  const queryClient = useQueryClient();
+const VendorDashboardPage = () => {
+  const vendor = vendors[0];
   const { toast } = useToast();
-  const storefrontHistoryQuery = useListVendorStorefrontHistory(id, {
-    query: {
-      queryKey: getListVendorStorefrontHistoryQueryKey(id),
-    },
-  });
-  const updateVendor = useUpdateVendor({
-    mutation: {
-      onSuccess: (updated) => {
-        setFieldErrors({});
-        queryClient.setQueryData(getGetVendorQueryKey(id), updated);
-        queryClient.invalidateQueries({
-          queryKey: getListVendorStorefrontHistoryQueryKey(id),
-        });
-        toast({ title: "Storefront saved" });
-      },
-      onError: (error) => {
-        const validationErrors = getStorefrontFieldErrors(error);
-        if (validationErrors) {
-          setFieldErrors(validationErrors);
-          toast({
-            title: "Check storefront details",
-            description: "Update the highlighted fields before trying again.",
-            variant: "destructive",
-          });
-          return;
-        }
+  const [myProducts, setMyProducts] = useState<Product[]>(() =>
+    products.filter((p) => p.vendorId === vendor.id),
+  );
+  const [orders] = useState(vendorOrders);
+  const [statusFilter, setStatusFilter] = useState<string>("All");
 
-        toast({ title: "Could not save storefront", variant: "destructive" });
-      },
-    },
+  const [open, setOpen] = useState(false);
+  const [form, setForm] = useState({
+    name: "",
+    price: "",
+    originalPrice: "",
+    category: "Ankara Styles",
+    fabric: "Ankara",
+    description: "",
+    sizes: "S, M, L",
+    image: "",
   });
-  const retryInProgress = isFetching || isRetrying;
 
-  const retryDashboard = async () => {
-    setIsRetrying(true);
-    try {
-      await refetch();
-    } finally {
-      setIsRetrying(false);
+  const stats = useMemo(() => {
+    const revenue = orders
+      .filter((o) => o.status !== "Cancelled")
+      .reduce((s, o) => s + o.total, 0);
+    const pending = orders.filter(
+      (o) => o.status === "Pending" || o.status === "Processing",
+    ).length;
+    return { revenue, orders: orders.length, products: myProducts.length, pending };
+  }, [orders, myProducts]);
+
+  const filteredOrders = useMemo(
+    () => (statusFilter === "All" ? orders : orders.filter((o) => o.status === statusFilter)),
+    [orders, statusFilter],
+  );
+
+  const recentOrders = [...orders].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
+
+  const topProducts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    orders
+      .filter((o) => o.status !== "Cancelled")
+      .forEach((o) => {
+        counts[o.product] = (counts[o.product] ?? 0) + o.quantity;
+      });
+    return Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 3);
+  }, [orders]);
+
+  // All African fashion items grouped by their style category
+  const groupedByCategory = useMemo(() => {
+    const groups: Record<string, Product[]> = {};
+    products.forEach((p) => {
+      (groups[p.category] ??= []).push(p);
+    });
+    return groups;
+  }, []);
+
+  const resetForm = () =>
+    setForm({
+      name: "",
+      price: "",
+      originalPrice: "",
+      category: "Ankara Styles",
+      fabric: "Ankara",
+      description: "",
+      sizes: "S, M, L",
+      image: "",
+    });
+
+  const handleAddProduct = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!form.name || !form.price) {
+      toast({ title: "Name and price are required", variant: "destructive" });
+      return;
     }
+    const newProduct: Product = {
+      id: `v-${Date.now()}`,
+      name: form.name,
+      price: Number(form.price),
+      originalPrice: form.originalPrice ? Number(form.originalPrice) : undefined,
+      images: [form.image || products[0].images[0]],
+      category: form.category,
+      vendor: vendor.name,
+      vendorId: vendor.id,
+      sizes: form.sizes.split(",").map((s) => s.trim()).filter(Boolean),
+      fabricType: form.fabric,
+      description: form.description || `New collection piece from ${vendor.name}.`,
+      rating: 0,
+      reviews: 0,
+      inStock: true,
+      isNew: true,
+    };
+    setMyProducts((prev) => [newProduct, ...prev]);
+    toast({ title: "Product added", description: `${form.name} is now live in your storefront` });
+    resetForm();
+    setOpen(false);
   };
 
-  useEffect(() => {
-    if (!vendor) return;
-    setForm({
-      businessName: vendor.businessName,
-      contactName: vendor.contactName,
-      email: vendor.email,
-      phone: vendor.phone,
-      location: vendor.location,
-      category: vendor.category,
-      plan:
-        vendor.plan === "Growth" || vendor.plan === "Enterprise"
-          ? vendor.plan
-          : "Starter",
-      description: vendor.description,
-      logoUrl: vendor.logoUrl ?? "",
-    });
-  }, [vendor]);
+  const removeProduct = (id: string) => {
+    setMyProducts((prev) => prev.filter((p) => p.id !== id));
+    toast({ title: "Product removed from storefront" });
+  };
 
-  if (isLoading)
-    return (
-      <div className="min-h-screen pt-32 text-center">
-        <Loader2 className="mx-auto animate-spin text-primary" />
-      </div>
-    );
-  if ((isError && error?.status !== 403) || isRetrying)
-    return (
-      <div className="flex min-h-screen items-center justify-center px-4 pt-20">
-        <div
-          className="flex max-w-md flex-col items-center border border-dashed border-border px-6 py-16 text-center"
-          role="alert"
-          aria-live="assertive"
-          aria-atomic="true"
-          data-testid="state-vendor-dashboard-error"
-        >
-          <WifiOff className="h-8 w-8 text-primary" />
-          <h1 className="mt-4 font-serif text-2xl font-semibold">
-            The dashboard could not be loaded.
-          </h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Check your connection and try again.
-          </p>
-          <Button
-            type="button"
-            variant="heroOutline"
-            className="mt-6"
-            onClick={() => void retryDashboard()}
-            disabled={retryInProgress}
-            aria-busy={retryInProgress}
-            aria-label={
-              retryInProgress
-                ? "Retrying dashboard load"
-                : "Try again to reload the dashboard"
-            }
-            data-testid="button-retry-vendor-dashboard"
-          >
-            <RotateCcw className={retryInProgress ? "animate-spin" : ""} />
-            {retryInProgress ? "Trying again…" : "Try again"}
-          </Button>
-        </div>
-      </div>
-    );
-  if (isError && error?.status === 403)
-    return (
-      <div className="flex min-h-screen items-center justify-center px-4 pt-20">
-        <div className="max-w-md text-center">
-          <h1 className="font-serif text-2xl font-semibold">
-            This vendor dashboard is private.
-          </h1>
-          <p className="mt-3 text-sm text-muted-foreground">
-            Sign in with the account that owns this vendor application, or return to the vendor portal.
-          </p>
-          <Button asChild variant="heroOutline" className="mt-6">
-            <Link to="/vendor">Go to vendor portal</Link>
-          </Button>
-        </div>
-      </div>
-    );
-  if (!vendor)
-    return (
-      <div className="min-h-screen pt-32 text-center text-muted-foreground">
-        Vendor dashboard not found.
-      </div>
-    );
-
-  const badgeVariant =
-    vendor.status === "rejected"
-      ? "destructive"
-      : vendor.status === "approved"
-        ? "default"
-        : "secondary";
+  const statCards = [
+    { label: "Total Revenue", value: `$${stats.revenue.toLocaleString()}`, icon: DollarSign, hint: "From fulfilled orders" },
+    { label: "Orders", value: stats.orders, icon: ShoppingCart, hint: `${stats.pending} awaiting action` },
+    { label: "Products Listed", value: stats.products, icon: Package, hint: "Live in your storefront" },
+    { label: "Store Rating", value: vendor.rating, icon: Star, hint: "Across all reviews" },
+  ];
 
   return (
-    <div className="min-h-screen px-4 pb-16 pt-28">
-      <div className="mx-auto max-w-5xl space-y-8">
-        <header className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
-          <div>
-            <span className="font-sans text-xs uppercase tracking-[0.3em] text-primary">
-              Vendor dashboard
-            </span>
-            <h1 className="mt-2 font-serif text-4xl font-bold">
-              {vendor.businessName}
-            </h1>
-            <div className="mt-3 flex items-center gap-3">
-              <Badge variant={badgeVariant} className="capitalize">
-                {vendor.status}
-              </Badge>
-              <span className="text-sm text-muted-foreground">
-                {vendor.status === "pending" &&
-                  "Your application is being reviewed."}
-                {vendor.status === "approved" && "Your storefront is live."}
-                {vendor.status === "rejected" &&
-                  (vendor.reviewNote || "Contact support before reapplying.")}
-              </span>
+    <div className="min-h-screen pt-20 pb-16">
+      <div className="container mx-auto px-4">
+        <Link to="/vendor" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-primary transition-colors font-sans mb-6">
+          <ArrowLeft className="w-4 h-4" /> Back to vendor portal
+        </Link>
+
+        {/* Header */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
+          <div className="flex items-center gap-3">
+            <div className="w-14 h-14 rounded-full overflow-hidden bg-muted border-2 border-primary/40 flex-shrink-0">
+              <img src={vendor.logo} alt={vendor.name} className="w-full h-full object-cover" />
             </div>
-          </div>
-          {vendor.status === "approved" && (
-            <Button asChild variant="heroOutline">
-              <Link to={`/store/${vendor.id}`}>
-                View storefront <ExternalLink className="ml-2 h-4 w-4" />
-              </Link>
-            </Button>
-          )}
-        </header>
-
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            const { email: _email, ...data } = form;
-            updateVendor.mutate({
-              id,
-              data: { ...data, logoUrl: data.logoUrl || null },
-            });
-          }}
-          className="space-y-7 rounded-sm border border-border bg-card p-6 md:p-10"
-        >
-          <div>
-            <h2 className="font-serif text-2xl font-bold">
-              Storefront details
-            </h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Keep your public brand story and business information current.
-            </p>
-          </div>
-          <VendorFormFields
-            form={form}
-            setForm={setForm}
-            includeEmail={false}
-            fieldErrors={fieldErrors}
-            onFieldChange={(field) => {
-              setFieldErrors((current) => {
-                if (!current[field]) return current;
-                const next = { ...current };
-                delete next[field];
-                return next;
-              });
-            }}
-          />
-          <Button
-            type="submit"
-            variant="hero"
-            disabled={updateVendor.isPending}
-          >
-            {updateVendor.isPending ? "Saving…" : "Save changes"}
-          </Button>
-        </form>
-
-        <section className="rounded-sm border border-border bg-card p-6 md:p-10">
-          <div className="mb-5 flex items-start gap-3">
-            <History className="mt-1 h-5 w-5 text-primary" />
             <div>
-              <h2 className="font-serif text-2xl font-bold">
-                Storefront change history
-              </h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Changes show who updated this storefront, which fields changed,
-                and when. Administrators can use this to review edits made on
-                behalf of a vendor.
-              </p>
+              <div className="flex items-center gap-2">
+                <h1 className="text-2xl md:text-3xl font-serif font-bold text-foreground">{vendor.name}</h1>
+                <BadgeCheck className="w-5 h-5 text-primary" />
+              </div>
+              <p className="text-sm text-muted-foreground font-sans">{vendor.location} · Vendor Dashboard</p>
             </div>
           </div>
-          {storefrontHistoryQuery.isLoading && (
-            <p className="text-sm text-muted-foreground">Loading history…</p>
-          )}
-          {storefrontHistoryQuery.isError && (
-            <p className="text-sm text-destructive">
-              Storefront history could not be loaded.
-            </p>
-          )}
-          {!storefrontHistoryQuery.isLoading &&
-            !storefrontHistoryQuery.isError &&
-            storefrontHistoryQuery.data?.length === 0 && (
-              <p className="text-sm text-muted-foreground">
-                No storefront changes have been recorded.
-              </p>
-            )}
-          {storefrontHistoryQuery.data &&
-            storefrontHistoryQuery.data.length > 0 && (
-              <div className="space-y-4">
-                {storefrontHistoryQuery.data.map((entry) => (
-                  <StorefrontHistoryEntry key={entry.id} entry={entry} />
-                ))}
-              </div>
-            )}
-        </section>
+          <div className="flex gap-3">
+            <Button asChild variant="heroOutline">
+              <Link to={`/store/${vendor.id}`}><Store className="w-4 h-4 mr-2" /> View Storefront</Link>
+            </Button>
+            <Button variant="hero" onClick={() => setOpen(true)}>
+              <Plus className="w-4 h-4 mr-2" /> Add Product
+            </Button>
+          </div>
+        </div>
 
-        <VendorProductManager
-          vendorId={vendor.id}
-          approved={vendor.status === "approved"}
-        />
-        <VendorOrderManager
-          vendorId={vendor.id}
-          enabled={vendor.status === "approved"}
-        />
+        {/* Stat cards */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+          {statCards.map((s) => (
+            <Card key={s.label} className="bg-card">
+              <CardContent className="p-5">
+                <div className="flex items-center justify-between mb-3">
+                  <span className="text-xs font-sans uppercase tracking-wider text-muted-foreground">{s.label}</span>
+                  <s.icon className="w-4 h-4 text-primary" />
+                </div>
+                <div className="text-2xl md:text-3xl font-serif font-bold text-foreground">{s.value}</div>
+                <p className="text-xs text-muted-foreground font-sans mt-1">{s.hint}</p>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+
+        <Tabs defaultValue="overview">
+          <TabsList className="mb-6">
+            <TabsTrigger value="overview">Overview</TabsTrigger>
+            <TabsTrigger value="products">Products</TabsTrigger>
+            <TabsTrigger value="collections">Collections</TabsTrigger>
+            <TabsTrigger value="orders">Orders</TabsTrigger>
+          </TabsList>
+
+          {/* Overview */}
+          <TabsContent value="overview" className="space-y-8">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <Card className="lg:col-span-2 bg-card">
+                <CardHeader>
+                  <CardTitle className="text-lg font-serif">Recent Orders</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Order</TableHead>
+                        <TableHead>Customer</TableHead>
+                        <TableHead>Product</TableHead>
+                        <TableHead className="text-right">Total</TableHead>
+                        <TableHead>Status</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {recentOrders.map((o) => (
+                        <TableRow key={o.id}>
+                          <TableCell className="font-sans text-xs text-muted-foreground">{o.id}</TableCell>
+                          <TableCell className="font-sans text-sm text-foreground">{o.customer}</TableCell>
+                          <TableCell className="font-sans text-sm text-foreground">{o.product}</TableCell>
+                          <TableCell className="text-right font-sans text-sm font-semibold text-primary">${o.total}</TableCell>
+                          <TableCell>
+                            <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${statusStyles[o.status]}`}>
+                              {o.status}
+                            </span>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </CardContent>
+              </Card>
+
+              <Card className="bg-card">
+                <CardHeader>
+                  <CardTitle className="text-lg font-serif flex items-center gap-2">
+                    <TrendingUp className="w-4 h-4 text-primary" /> Best Sellers
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  {topProducts.map(([name, qty], i) => (
+                    <div key={name} className="flex items-center justify-between">
+                      <div className="flex items-center gap-3">
+                        <span className="w-6 h-6 rounded-full bg-primary/15 text-primary text-xs font-bold flex items-center justify-center">{i + 1}</span>
+                        <span className="font-sans text-sm text-foreground">{name}</span>
+                      </div>
+                      <span className="font-sans text-sm text-muted-foreground">{qty} sold</span>
+                    </div>
+                  ))}
+                  <div className="pt-2 border-t border-border">
+                    <p className="text-xs text-muted-foreground font-sans">{stats.pending} orders need your attention.</p>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+          </TabsContent>
+
+          {/* Products */}
+          <TabsContent value="products">
+            <Card className="bg-card">
+              <CardHeader className="flex flex-row items-center justify-between">
+                <CardTitle className="text-lg font-serif">Your Collection ({myProducts.length})</CardTitle>
+                <Button variant="hero" size="sm" onClick={() => setOpen(true)}>
+                  <Plus className="w-4 h-4 mr-1" /> Add Product
+                </Button>
+              </CardHeader>
+              <CardContent>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Product</TableHead>
+                      <TableHead>Category</TableHead>
+                      <TableHead>Fabric</TableHead>
+                      <TableHead className="text-right">Price</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead></TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {myProducts.map((p) => (
+                      <TableRow key={p.id}>
+                        <TableCell>
+                          <div className="flex items-center gap-3">
+                            <div className="w-10 h-12 rounded-sm overflow-hidden bg-muted flex-shrink-0">
+                              <img src={p.images[0]} alt={p.name} className="w-full h-full object-cover" />
+                            </div>
+                            <div>
+                              <p className="font-sans text-sm font-medium text-foreground">{p.name}</p>
+                              <p className="font-sans text-xs text-muted-foreground">{p.sizes.join(", ")}</p>
+                            </div>
+                          </div>
+                        </TableCell>
+                        <TableCell className="font-sans text-sm text-muted-foreground">{p.category}</TableCell>
+                        <TableCell className="font-sans text-sm text-muted-foreground">{p.fabricType}</TableCell>
+                        <TableCell className="text-right font-sans text-sm font-semibold text-primary">
+                          ${p.price}
+                          {p.originalPrice && (
+                            <span className="ml-1 text-xs text-muted-foreground line-through">${p.originalPrice}</span>
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          {p.isNew ? (
+                            <Badge className="bg-primary text-primary-foreground text-[10px] uppercase">New</Badge>
+                          ) : (
+                            <Badge variant="outline" className="text-[10px] uppercase">Live</Badge>
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          <button
+                            onClick={() => removeProduct(p.id)}
+                            aria-label={`Remove ${p.name}`}
+                            className="text-muted-foreground hover:text-destructive transition-colors"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          {/* Collections — African fashion items organized by style category */}
+          <TabsContent value="collections">
+            <div className="space-y-10">
+              {Object.entries(groupedByCategory).map(([category, items]) => (
+                <section key={category}>
+                  <div className="flex items-center gap-4 mb-4">
+                    <div>
+                      <h3 className="text-xl font-serif font-bold text-foreground">{category}</h3>
+                      <p className="text-xs text-muted-foreground font-sans uppercase tracking-wider">
+                        {items.length} {items.length === 1 ? "item" : "items"}
+                      </p>
+                    </div>
+                    <span className="h-px flex-1 bg-border" />
+                    <Link to={`/shop?category=${encodeURIComponent(category)}`} className="text-xs font-sans uppercase tracking-wider text-primary hover:underline whitespace-nowrap">
+                      View in shop
+                    </Link>
+                  </div>
+                  <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+                    {items.map((p) => (
+                      <div key={p.id} className="group bg-card rounded-sm border border-border overflow-hidden">
+                        <div className="aspect-[3/4] overflow-hidden bg-muted">
+                          <img src={p.images[0]} alt={p.name} loading="lazy" className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" />
+                        </div>
+                        <div className="p-3">
+                          <p className="font-sans text-sm font-medium text-foreground leading-tight">{p.name}</p>
+                          <p className="text-xs text-muted-foreground font-sans mt-0.5">{p.fabricType}</p>
+                          <div className="flex items-center justify-between mt-2">
+                            <span className="font-serif font-bold text-primary">${p.price}</span>
+                            <span className="flex items-center gap-1 text-xs text-muted-foreground font-sans">
+                              <Star className="w-3 h-3 fill-primary text-primary" />{p.rating}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              ))}
+            </div>
+          </TabsContent>
+
+          {/* Orders */}
+          <TabsContent value="orders">
+            <Card className="bg-card">
+              <CardHeader className="flex flex-row items-center justify-between">
+                <CardTitle className="text-lg font-serif">Customer Orders</CardTitle>
+                <Select value={statusFilter} onValueChange={setStatusFilter}>
+                  <SelectTrigger className="w-[160px] bg-muted border-border font-sans text-sm">
+                    <SelectValue placeholder="Filter status" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="All">All statuses</SelectItem>
+                    {orderStatuses.map((s) => (
+                      <SelectItem key={s} value={s}>{s}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </CardHeader>
+              <CardContent>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Order</TableHead>
+                      <TableHead>Customer</TableHead>
+                      <TableHead>Location</TableHead>
+                      <TableHead>Product</TableHead>
+                      <TableHead className="text-center">Qty</TableHead>
+                      <TableHead className="text-right">Total</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Date</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {filteredOrders.map((o) => (
+                      <TableRow key={o.id}>
+                        <TableCell className="font-sans text-xs text-muted-foreground">{o.id}</TableCell>
+                        <TableCell className="font-sans text-sm text-foreground">{o.customer}</TableCell>
+                        <TableCell className="font-sans text-sm text-muted-foreground">{o.customerLocation}</TableCell>
+                        <TableCell className="font-sans text-sm text-foreground">{o.product} <span className="text-xs text-muted-foreground">({o.size})</span></TableCell>
+                        <TableCell className="text-center font-sans text-sm">{o.quantity}</TableCell>
+                        <TableCell className="text-right font-sans text-sm font-semibold text-primary">${o.total}</TableCell>
+                        <TableCell>
+                          <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${statusStyles[o.status]}`}>
+                            {o.status}
+                          </span>
+                        </TableCell>
+                        <TableCell className="font-sans text-xs text-muted-foreground">{o.date}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+                {filteredOrders.length === 0 && (
+                  <p className="text-center py-10 text-muted-foreground font-sans text-sm">No orders match this status.</p>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+        </Tabs>
+
+        {/* Add product dialog */}
+        <Dialog open={open} onOpenChange={setOpen}>
+          <DialogContent className="max-w-lg">
+            <DialogHeader>
+              <DialogTitle className="font-serif text-xl">Upload a New Product</DialogTitle>
+              <DialogDescription>Add a piece to your storefront collection.</DialogDescription>
+            </DialogHeader>
+            <form onSubmit={handleAddProduct} className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="name">Product name</Label>
+                <Input id="name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Ankara Mermaid Gown" />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="price">Price ($)</Label>
+                  <Input id="price" type="number" min="0" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} placeholder="285" />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="originalPrice">Original price ($)</Label>
+                  <Input id="originalPrice" type="number" min="0" value={form.originalPrice} onChange={(e) => setForm({ ...form, originalPrice: e.target.value })} placeholder="350" />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label>Category</Label>
+                  <Select value={form.category} onValueChange={(v) => setForm({ ...form, category: v })}>
+                    <SelectTrigger className="bg-background"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {categories.filter((c) => c !== "All").map((c) => (
+                        <SelectItem key={c} value={c}>{c}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label>Fabric</Label>
+                  <Select value={form.fabric} onValueChange={(v) => setForm({ ...form, fabric: v })}>
+                    <SelectTrigger className="bg-background"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {fabricTypes.filter((f) => f !== "All").map((f) => (
+                        <SelectItem key={f} value={f}>{f}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="sizes">Sizes (comma-separated)</Label>
+                <Input id="sizes" value={form.sizes} onChange={(e) => setForm({ ...form, sizes: e.target.value })} placeholder="S, M, L, XL" />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="image">Image URL (optional)</Label>
+                <Input id="image" value={form.image} onChange={(e) => setForm({ ...form, image: e.target.value })} placeholder="https://…" />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="description">Description</Label>
+                <Textarea id="description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Describe the piece, fabric, and craftsmanship…" />
+              </div>
+              <DialogFooter>
+                <DialogClose asChild>
+                  <Button type="button" variant="outline">Cancel</Button>
+                </DialogClose>
+                <Button type="submit" variant="hero">Publish Product</Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
       </div>
     </div>
   );
-}
+};
+
+export default VendorDashboardPage;
