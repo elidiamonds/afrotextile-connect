@@ -9,6 +9,8 @@ export interface Product {
   vendorId: string;
   sizes: string[];
   fabricType: string;
+  location?: string;
+  tags?: string[];
   description: string;
   rating: number;
   reviews: number;
@@ -26,6 +28,7 @@ export interface ProductVariant {
   id: string;
   title: string;
   price: number;
+  originalPrice?: number;
   currencyCode: string;
   availableForSale: boolean;
   quantityAvailable?: number;

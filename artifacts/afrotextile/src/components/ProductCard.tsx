@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Heart, ShoppingBag, Star, BadgeCheck } from "lucide-react";
 import { Product } from "@/types";
 import { useCart } from "@/contexts/CartContext";
@@ -14,6 +14,7 @@ interface ProductCardProps {
 
 const ProductCard = ({ product }: ProductCardProps) => {
   const { addItem } = useCart();
+  const navigate = useNavigate();
   const { toggleItem, isWished } = useWishlist();
   const wished = isWished(product.id);
   const [imageLoaded, setImageLoaded] = useState(false);
@@ -26,13 +27,23 @@ const ProductCard = ({ product }: ProductCardProps) => {
   };
 
   const handleAddToBag = () => {
-    const size = product.sizes[0];
+    if ((product.variants?.length ?? product.sizes.length) > 1) {
+      toast.info("Choose your option", { description: "Select a size or variant on the product page." });
+      navigate(`/product/${product.id}`);
+      return;
+    }
+    const size = product.sizes[0] ?? "One size";
     const variant = variantForSize(product, size);
     if (!variant?.availableForSale) {
       toast.error("This option is currently unavailable");
       return;
     }
-    addItem(product, size, variant.id);
+    try {
+      addItem(product, size, variant.id);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "This option could not be added.");
+      return;
+    }
     toast.success("Added to bag", { description: `${product.name} · ${product.sizes[0]}` });
   };
 

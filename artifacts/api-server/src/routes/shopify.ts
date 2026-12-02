@@ -128,12 +128,16 @@ router.get("/shopify/products", async (req, res): Promise<void> => {
     const search = typeof req.query.q === "string" ? req.query.q.trim() : "";
     const productType =
       typeof req.query.productType === "string" ? req.query.productType.trim() : "";
+    const location = typeof req.query.location === "string" ? req.query.location.trim() : "";
+    const fabricType = typeof req.query.fabricType === "string" ? req.query.fabricType.trim() : "";
     const availability = req.query.available;
     const minimumPrice = Number(req.query.minPrice);
     const maximumPrice = Number(req.query.maxPrice);
 
     if (search) filters.push(search);
     if (productType) filters.push(`product_type:'${escapeSearchValue(productType)}'`);
+    if (location) filters.push(`tag:'${escapeSearchValue(`Location: ${location}`)}'`);
+    if (fabricType) filters.push(`tag:'${escapeSearchValue(fabricType)}'`);
     if (availability === "true" || availability === "false") {
       filters.push(`available_for_sale:${availability}`);
     }
@@ -146,7 +150,9 @@ router.get("/shopify/products", async (req, res): Promise<void> => {
 
     const sort = typeof req.query.sort === "string" ? req.query.sort : "latest";
     const sortConfig =
-      sort === "price-asc"
+      sort === "popular"
+        ? { sortKey: "BEST_SELLING", reverse: false }
+        : sort === "price-asc"
         ? { sortKey: "PRICE", reverse: false }
         : sort === "price-desc"
           ? { sortKey: "PRICE", reverse: true }

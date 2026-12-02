@@ -31,7 +31,11 @@ const ShopPage = () => {
     return value === "true" ? "in-stock" : value === "false" ? "sold-out" : "all";
   });
   const [page, setPage] = useState(() => Math.max(1, Number(searchParams.get("page")) || 1));
-  const [pageCursors, setPageCursors] = useState<Record<number, string | undefined>>({});
+  const [pageCursors, setPageCursors] = useState<Record<number, string | undefined>>(() => {
+    const initialCursor = searchParams.get("after");
+    const initialPage = Math.max(1, Number(searchParams.get("page")) || 1);
+    return initialCursor && initialPage > 1 ? { [initialPage]: initialCursor } : {};
+  });
   const hasMounted = useRef(false);
 
   const requestParams = useMemo(() => {
@@ -62,11 +66,13 @@ const ShopPage = () => {
     isError,
     refetch,
   } = useQuery({
-    queryKey: ["shopify-products", requestParams],
+    queryKey: ["shopify-products", requestParams, pageCursors[page]],
     queryFn: () =>
       getShopifyProducts({
         q: requestParams.q,
         productType: requestParams.category,
+        location: requestParams.location,
+        fabricType: requestParams.fabricType,
         minPrice: requestParams.minPrice,
         maxPrice: requestParams.maxPrice,
         available: requestParams.inStock,
@@ -91,8 +97,9 @@ const ShopPage = () => {
     if (stock !== "all") next.set("inStock", stock === "in-stock" ? "true" : "false");
     if (sort !== "latest") next.set("sort", sort);
     if (page > 1) next.set("page", String(page));
+    if (page > 1 && pageCursors[page]) next.set("after", pageCursors[page]!);
     setSearchParams(next, { replace: true });
-  }, [category, fabric, location, maxPrice, minPrice, page, query, setSearchParams, sort, stock]);
+  }, [category, fabric, location, maxPrice, minPrice, page, pageCursors, query, setSearchParams, sort, stock]);
 
   useEffect(() => {
     if (!hasMounted.current) {
@@ -100,12 +107,17 @@ const ShopPage = () => {
       return;
     }
     setPage(1);
+    setPageCursors({});
   }, [category, fabric, location, maxPrice, minPrice, query, sort, stock]);
 
   const filtered = useMemo(() => {
     let result = [...marketplaceProducts];
     if (category !== "All") result = result.filter((p) => p.category === category);
-    if (fabric !== "All") result = result.filter((p) => p.fabricType === fabric);
+    if (fabric !== "All") result = result.filter((p) => p.fabricType.toLowerCase() === fabric.toLowerCase() || p.tags?.some((tag) => tag.toLowerCase() === fabric.toLowerCase()));
+    if (location.trim()) {
+      const wantedLocation = location.trim().toLowerCase();
+      result = result.filter((p) => p.location?.toLowerCase() === wantedLocation || p.tags?.some((tag) => tag.toLowerCase() === `location: ${wantedLocation}`));
+    }
     if (query.trim()) {
       const needle = query.trim().toLowerCase();
       result = result.filter((p) =>
@@ -124,7 +136,7 @@ const ShopPage = () => {
       default: break;
     }
     return result;
-  }, [category, fabric, maxPrice, minPrice, marketplaceProducts, query, sort, stock]);
+  }, [category, fabric, location, maxPrice, minPrice, marketplaceProducts, query, sort, stock]);
 
   const clearFilters = () => {
     setQuery("");

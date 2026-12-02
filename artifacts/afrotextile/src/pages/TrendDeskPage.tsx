@@ -23,6 +23,7 @@ import {
   TrendSignalStatus,
 } from "@/data/trendDesk";
 import { PinterestBoardEmbed } from "@/components/PinterestBoardEmbed";
+import { NigerianFashionCarousel } from "@/components/NigerianFashionCarousel";
 
 type DeskFilter = TrendSignalStatus;
 type Decisions = Record<string, TrendDecision>;
@@ -140,7 +141,7 @@ const TrendDeskPage = () => {
                 <Clock3 className="h-3.5 w-3.5" /> Lagos time
               </p>
               <p className="mt-3 font-serif text-lg text-foreground" data-testid="text-refresh-date">
-                Refreshed {lagosDateLabel()}
+                Editorial edition · {lagosDateLabel()}
               </p>
               <p className="mt-2 text-xs leading-5 text-muted-foreground">
               A considered editorial fallback, with an official Pinterest board for visual reference.
@@ -159,8 +160,11 @@ const TrendDeskPage = () => {
               Nigerian Fashion Trends
             </h2>
             <p className="mt-3 text-sm leading-6 text-muted-foreground">
-              Discover Nigerian fashion inspiration and trends
+              A visual edit of Nigerian silhouettes, textiles and occasion wear. Browse the carousel, then open the original Pinterest board for more inspiration.
             </p>
+          </div>
+          <div className="mt-6">
+            <NigerianFashionCarousel />
           </div>
           <div className="mt-6 overflow-hidden border border-border bg-background p-2 sm:p-4">
             <PinterestBoardEmbed boardUrl={NIGERIAN_FASHION_PINTEREST_BOARD} />
@@ -223,7 +227,7 @@ const TrendDeskPage = () => {
         <footer className="mt-12 flex flex-col gap-4 border-t border-border pt-5 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
           <p className="flex items-center gap-2">
             <span className="h-1.5 w-1.5 rounded-full bg-primary" />
-                 Source: curated desk / live Pinterest searches
+                 Source: Afrotextile editorial curation · Pinterest board embedded for external visual reference
           </p>
           <button
             type="button"

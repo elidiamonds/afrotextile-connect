@@ -248,6 +248,22 @@ export default function VendorDashboardPage() {
         </div>
       </div>
     );
+  if (isError && error?.status === 403)
+    return (
+      <div className="flex min-h-screen items-center justify-center px-4 pt-20">
+        <div className="max-w-md text-center">
+          <h1 className="font-serif text-2xl font-semibold">
+            This vendor dashboard is private.
+          </h1>
+          <p className="mt-3 text-sm text-muted-foreground">
+            Sign in with the account that owns this vendor application, or return to the vendor portal.
+          </p>
+          <Button asChild variant="heroOutline" className="mt-6">
+            <Link to="/vendor">Go to vendor portal</Link>
+          </Button>
+        </div>
+      </div>
+    );
   if (!vendor)
     return (
       <div className="min-h-screen pt-32 text-center text-muted-foreground">

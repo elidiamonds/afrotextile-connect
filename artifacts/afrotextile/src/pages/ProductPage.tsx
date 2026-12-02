@@ -39,6 +39,7 @@ const ProductPage = () => {
   }
 
   const wished = isWished(product.id);
+  const selectedVariant = selectedSize ? variantForSize(product, selectedSize) : undefined;
 
   const handleAddToCart = () => {
     if (!selectedSize) {
@@ -50,8 +51,12 @@ const ProductPage = () => {
       toast({ title: "This option is unavailable", variant: "destructive" });
       return;
     }
-    addItem(product, selectedSize, variant.id);
-    toast({ title: "Added to bag", description: `${product.name} (${selectedSize})` });
+    try {
+      addItem(product, selectedSize, variant.id);
+      toast({ title: "Added to bag", description: `${product.name} (${selectedSize})` });
+    } catch (error) {
+      toast({ title: "Could not add this option", description: error instanceof Error ? error.message : "Please try again.", variant: "destructive" });
+    }
   };
 
   return (
@@ -75,9 +80,9 @@ const ProductPage = () => {
             </div>
 
             <div className="flex items-center gap-3">
-              <span className="text-2xl font-sans font-bold text-primary">{formatMoney(product.price, product.currencyCode)}</span>
-              {product.originalPrice && (
-                <span className="text-lg font-sans text-muted-foreground line-through">{formatMoney(product.originalPrice, product.currencyCode)}</span>
+              <span className="text-2xl font-sans font-bold text-primary">{formatMoney(selectedVariant?.price ?? product.price, selectedVariant?.currencyCode ?? product.currencyCode)}</span>
+              {(selectedVariant?.originalPrice ?? product.originalPrice) && (
+                <span className="text-lg font-sans text-muted-foreground line-through">{formatMoney(selectedVariant?.originalPrice ?? product.originalPrice ?? 0, selectedVariant?.currencyCode ?? product.currencyCode)}</span>
               )}
             </div>
 
@@ -98,13 +103,16 @@ const ProductPage = () => {
 
             {/* Size selector */}
             <div>
-              <p className="text-sm font-sans font-medium text-foreground mb-3">Size</p>
+              <p className="text-sm font-sans font-medium text-foreground mb-3">{product.variants?.some((variant) => variant.options.length > 1) ? "Choose an option" : "Size"}</p>
               <div className="flex flex-wrap gap-2">
                 {product.sizes.map((size) => (
                   <button
                     key={size}
+                    type="button"
+                    aria-pressed={selectedSize === size}
+                    disabled={!variantForSize(product, size)?.availableForSale}
                     onClick={() => setSelectedSize(size)}
-                    className={`min-w-[48px] h-10 px-3 rounded-sm border text-sm font-sans transition-colors ${
+                    className={`min-w-[48px] h-10 px-3 rounded-sm border text-sm font-sans transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
                       selectedSize === size
                         ? "border-primary bg-primary text-primary-foreground"
                         : "border-border bg-muted text-foreground hover:border-primary"
@@ -132,7 +140,7 @@ const ProductPage = () => {
 
             <div className="pt-4 border-t border-border text-sm text-muted-foreground font-sans space-y-1">
               <p>{product.inStock ? "✓ In Stock" : "✗ Out of Stock"}</p>
-              <p>Free shipping on orders over $200</p>
+              <p>Shipping, taxes and delivery options are calculated at checkout.</p>
             </div>
           </div>
         </div>

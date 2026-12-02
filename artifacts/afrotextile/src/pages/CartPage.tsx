@@ -66,7 +66,7 @@ const CartPage = () => {
         <div className="grid grid-cols-1 gap-12 lg:grid-cols-3">
           <div className="space-y-6 lg:col-span-2">
             {items.map((item) => (
-              <div key={`${item.product.id}-${item.size}`} className="flex gap-4 rounded-sm border border-border bg-card p-4">
+              <div key={item.merchandiseId} className="flex gap-4 rounded-sm border border-border bg-card p-4">
                 <Link to={`/product/${item.product.id}`} className="h-32 w-24 flex-shrink-0 overflow-hidden rounded-sm bg-muted">
                   <img src={item.product.images[0]} alt={item.product.name} className="h-full w-full object-cover" />
                 </Link>
@@ -77,26 +77,26 @@ const CartPage = () => {
                       <h3 className="font-serif text-sm font-medium text-foreground">{item.product.name}</h3>
                       <p className="mt-1 text-xs text-muted-foreground">Size: {item.size}</p>
                     </div>
-                    <button onClick={() => removeItem(item.product.id, item.size)} className="text-muted-foreground hover:text-foreground" aria-label={`Remove ${item.product.name}`}>
+                    <button onClick={() => removeItem(item.merchandiseId)} className="text-muted-foreground hover:text-foreground" aria-label={`Remove ${item.product.name}`}>
                       <X className="h-4 w-4" />
                     </button>
                   </div>
                   <div className="mt-2 flex items-center justify-between">
                     <div className="flex items-center gap-3 rounded-sm border border-border">
-                      <button onClick={() => updateQuantity(item.product.id, item.size, item.quantity - 1)} className="flex h-8 w-8 items-center justify-center text-muted-foreground hover:text-foreground" aria-label="Decrease quantity">
+                      <button onClick={() => updateQuantity(item.merchandiseId, item.quantity - 1)} className="flex h-8 w-8 items-center justify-center text-muted-foreground hover:text-foreground" aria-label="Decrease quantity">
                         <Minus className="h-3 w-3" />
                       </button>
                       <span className="w-6 text-center text-sm">{item.quantity}</span>
                       <button
-                        onClick={() => updateQuantity(item.product.id, item.size, item.quantity + 1)}
-                        disabled={item.product.inventory !== undefined && item.quantity >= item.product.inventory}
+                        onClick={() => updateQuantity(item.merchandiseId, item.quantity + 1)}
+                        disabled={(() => { const variant = item.product.variants?.find((candidate) => candidate.id === item.merchandiseId); return variant?.quantityAvailable !== undefined && item.quantity >= variant.quantityAvailable; })()}
                         className="flex h-8 w-8 items-center justify-center text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
                         aria-label="Increase quantity"
                       >
                         <Plus className="h-3 w-3" />
                       </button>
                     </div>
-                    <span className="text-sm font-semibold text-primary">${(item.product.price * item.quantity).toFixed(2)}</span>
+                    <span className="text-sm font-semibold text-primary">{formatMoney((item.product.variants?.find((variant) => variant.id === item.merchandiseId)?.price ?? item.product.price) * item.quantity, item.product.currencyCode)}</span>
                   </div>
                 </div>
               </div>

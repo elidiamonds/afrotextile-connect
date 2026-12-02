@@ -88,6 +88,8 @@ async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
 export function getShopifyProducts(params: {
   q?: string;
   productType?: string;
+  location?: string;
+  fabricType?: string;
   minPrice?: number;
   maxPrice?: number;
   available?: boolean;
@@ -121,6 +123,9 @@ export function mapShopifyProduct(product: ShopifyProduct): Product {
     id: variant.id,
     title: variant.title,
     price: Number(variant.price.amount),
+    originalPrice: variant.compareAtPrice && Number(variant.compareAtPrice.amount) > Number(variant.price.amount)
+      ? Number(variant.compareAtPrice.amount)
+      : undefined,
     currencyCode: variant.price.currencyCode,
     availableForSale: variant.availableForSale,
     quantityAvailable: variant.quantityAvailable ?? undefined,
@@ -134,6 +139,7 @@ export function mapShopifyProduct(product: ShopifyProduct): Product {
       const size = variant.options.find(
         (option) => option.name.toLowerCase() === "size",
       )?.value;
+      if (variant.options.length > 1) return variant.title;
       return size ?? (variant.title === "Default Title" ? "One size" : variant.title);
     })
     .filter((value, index, values) => values.indexOf(value) === index);
@@ -147,7 +153,7 @@ export function mapShopifyProduct(product: ShopifyProduct): Product {
     shopifyProductId: product.id,
     commerceSource: "shopify",
     name: product.title,
-    price: Number(firstVariant?.price ?? product.priceRange.minVariantPrice.amount),
+    price: Number(product.priceRange.minVariantPrice.amount),
     currencyCode:
       firstVariant?.currencyCode ?? product.priceRange.minVariantPrice.currencyCode,
     originalPrice:
@@ -159,7 +165,9 @@ export function mapShopifyProduct(product: ShopifyProduct): Product {
     vendor: product.vendor || "Afrotextile",
     vendorId: product.vendor || "afrotextile",
     sizes: sizeValues.length > 0 ? sizeValues : ["One size"],
-    fabricType: product.tags.find((tag) => /cotton|linen|silk|wool|ankara|kente/i.test(tag)) ?? "African textile",
+    fabricType: product.tags.find((tag) => /cotton|linen|silk|wool|ankara|kente|aso-oke|lace/i.test(tag)) ?? "African textile",
+    location: product.tags.find((tag) => /^location:/i.test(tag))?.split(":").slice(1).join(":").trim(),
+    tags: product.tags,
     description: product.description,
     rating: 0,
     reviews: 0,
@@ -178,7 +186,7 @@ export function variantForSize(product: Product, size: string): ProductVariant |
       ),
     ) ??
     product.variants?.find((variant) => variant.title === size) ??
-    product.variants?.[0]
+    (size === "One size" && product.variants?.length === 1 ? product.variants[0] : undefined)
   );
 }
 

@@ -10,8 +10,8 @@ export interface TrendSignal {
   eyebrow: string;
   title: string;
   note: string;
-  source: "Curated fallback";
-  sourceDetail: "Pinterest unavailable";
+  source: "Afrotextile editorial";
+  sourceDetail: "Human-curated inspiration";
   type: TrendSignalType;
   tags: string[];
   productId?: string;
@@ -39,8 +39,8 @@ export const curatedTrendSignals: TrendSignal[] = [
     eyebrow: "Lagos, 07:40",
     title: "Ceremonial volume, edited down",
     note: "The strongest Nigerian tailoring story right now is less about adding more and more about one generous shape. Keep the Agbada shoulder, then let the rest of the look breathe.",
-    source: "Curated fallback",
-    sourceDetail: "Pinterest unavailable",
+    source: "Afrotextile editorial",
+    sourceDetail: "Human-curated inspiration",
     type: "street note",
     tags: ["Agbada", "modern heirloom", "occasion"],
     productId: "9",
@@ -52,8 +52,8 @@ export const curatedTrendSignals: TrendSignal[] = [
     eyebrow: "Colour desk",
     title: "Indigo is doing the quiet work",
     note: "A deep, inky blue is showing up as the grounding note against ivory, gold and warm skin tones. It reads considered without asking for attention.",
-    source: "Curated fallback",
-    sourceDetail: "Pinterest unavailable",
+    source: "Afrotextile editorial",
+    sourceDetail: "Human-curated inspiration",
     type: "editorial cue",
     tags: ["indigo", "Aso-Oke", "tonal"],
     productId: "9",
@@ -65,8 +65,8 @@ export const curatedTrendSignals: TrendSignal[] = [
     eyebrow: "Silhouette file",
     title: "Iro & Buba, with a sharper point of view",
     note: "The classic pairing is moving beyond ceremony. A sculptural sleeve or a precise hem gives the set a place in a weekday wardrobe, too.",
-    source: "Curated fallback",
-    sourceDetail: "Pinterest unavailable",
+    source: "Afrotextile editorial",
+    sourceDetail: "Human-curated inspiration",
     type: "maker pulse",
     tags: ["Iro & Buba", "sculptural", "day-to-night"],
     productId: "10",
@@ -78,8 +78,8 @@ export const curatedTrendSignals: TrendSignal[] = [
     eyebrow: "Occasion edit",
     title: "Cobalt is the new wedding-weekend signal",
     note: "For the full weekend wardrobe, saturated cobalt brings the energy. Pair dimensional lace with a cleaner base so the texture has room to land.",
-    source: "Curated fallback",
-    sourceDetail: "Pinterest unavailable",
+    source: "Afrotextile editorial",
+    sourceDetail: "Human-curated inspiration",
     type: "street note",
     tags: ["Aso Ebi", "cobalt", "lace"],
     productId: "11",
@@ -91,8 +91,8 @@ export const curatedTrendSignals: TrendSignal[] = [
     eyebrow: "Tailoring note",
     title: "Isi Agu leaves the ceremony",
     note: "The graphic rhythm of Isi Agu works especially well when it is cut into one decisive jacket. Treat it like a wardrobe anchor, not a costume cue.",
-    source: "Curated fallback",
-    sourceDetail: "Pinterest unavailable",
+    source: "Afrotextile editorial",
+    sourceDetail: "Human-curated inspiration",
     type: "maker pulse",
     tags: ["Isi Agu", "tailoring", "graphic"],
     productId: "12",
@@ -104,8 +104,8 @@ export const curatedTrendSignals: TrendSignal[] = [
     eyebrow: "Finishings",
     title: "Let one gold detail carry the look",
     note: "A single line of gold embroidery is enough to make a look feel occasion-ready. The edit is restraint: one glint, beautifully placed.",
-    source: "Curated fallback",
-    sourceDetail: "Pinterest unavailable",
+    source: "Afrotextile editorial",
+    sourceDetail: "Human-curated inspiration",
     type: "editorial cue",
     tags: ["goldwork", "finishings", "restraint"],
     productId: "12",

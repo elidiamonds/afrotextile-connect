@@ -14,7 +14,6 @@ import AboutPage from "@/pages/AboutPage";
 import ContactPage from "@/pages/ContactPage";
 import VendorPage from "@/pages/VendorPage";
 import VendorOnboardingPage from "@/pages/VendorOnboardingPage";
-import VendorPortalPage from "@/pages/VendorPortalPage";
 import StyleLabPage from "@/pages/StyleLabPage";
 import TrendDeskPage from "@/pages/TrendDeskPage";
 import NotFound from "./pages/NotFound.tsx";
@@ -26,6 +25,8 @@ import { dark } from "@clerk/themes";
 import VendorDashboardPage from "@/pages/VendorDashboardPage";
 import VendorAdminPage from "@/pages/VendorAdminPage";
 import OrdersPage from "@/pages/OrdersPage";
+import SavedVendorsPage from "@/pages/SavedVendorsPage";
+import MessagesPage from "@/pages/MessagesPage";
 
 const queryClient = new QueryClient();
 
@@ -70,11 +71,13 @@ const App = () => (
                     <Route path="/product/:id" element={<ProductPage />} />
                     <Route path="/cart" element={<CartPage />} />
                     <Route path="/orders" element={<OrdersPage />} />
+                    <Route path="/saved-vendors" element={<SavedVendorsPage />} />
+                    <Route path="/messages" element={<MessagesPage />} />
                     <Route path="/about" element={<AboutPage />} />
                     <Route path="/contact" element={<ContactPage />} />
                     <Route path="/store/:id" element={<VendorPage />} />
                     <Route path="/vendor" element={<VendorOnboardingPage />} />
-                    <Route path="/vendor/portal" element={<VendorPortalPage />} />
+                    <Route path="/vendor/portal" element={<Navigate to="/vendor" replace />} />
                     <Route
                       path="/vendor/onboard"
                       element={<VendorOnboardingPage />}

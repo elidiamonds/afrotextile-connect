@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+import { useAuth } from "@clerk/react";
 import { useParams, Link } from "react-router-dom";
 import {
   Star,
@@ -6,6 +8,7 @@ import {
   MessageCircle,
   ArrowLeft,
   Package,
+  Bookmark,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import ProductCard from "@/components/ProductCard";
@@ -15,8 +18,25 @@ import {
 } from "@workspace/api-client-react";
 import { mapApiProduct } from "@/lib/product-mapper";
 
+const SAVED_VENDORS_KEY = "afrotextile-saved-vendors-v1";
+
+function readSavedVendors(): string[] {
+  try {
+    const saved = localStorage.getItem(SAVED_VENDORS_KEY);
+    const parsed: unknown = saved ? JSON.parse(saved) : [];
+    return Array.isArray(parsed)
+      ? parsed.filter((id): id is string => typeof id === "string")
+      : [];
+  } catch {
+    return [];
+  }
+}
+
 const VendorPage = () => {
   const { id } = useParams<{ id: string }>();
+  const { isSignedIn, getToken } = useAuth();
+  const [saveError, setSaveError] = useState("");
+  const [savedVendorIds, setSavedVendorIds] = useState<string[]>(readSavedVendors);
   const {
     data: storedVendor,
     isLoading,
@@ -38,8 +58,58 @@ const VendorPage = () => {
         rating: 0,
         verified: storedVendor.status === "approved",
       }
-      : undefined;
+    : undefined;
   const vendorProducts = (storedVendor?.products ?? []).map(mapApiProduct);
+  const isSaved = vendor ? savedVendorIds.includes(vendor.id) : false;
+
+  useEffect(() => {
+    if (!isSignedIn || !vendor) return;
+    let active = true;
+    (async () => {
+      try {
+        const token = await getToken();
+        const localIds = readSavedVendors();
+        const response = await fetch("/api/vendor-follows", { headers: { Authorization: `Bearer ${token}` } });
+        if (!response.ok) return;
+        const saved = await response.json() as Array<{ vendorId: string }>;
+        const alreadySaved = new Set(saved.map(item => item.vendorId));
+        await Promise.allSettled(localIds.filter(localId => !alreadySaved.has(localId)).map(async localId => {
+          const result = await fetch(`/api/vendor-follows/${encodeURIComponent(localId)}`, { method: "PUT", headers: { Authorization: `Bearer ${token}` } });
+          if (result.ok) alreadySaved.add(localId);
+        }));
+        if (active) {
+          setSavedVendorIds([...alreadySaved]);
+          try { localStorage.setItem(SAVED_VENDORS_KEY, JSON.stringify(localIds.filter(localId => !alreadySaved.has(localId)))); } catch { /* optional migration cache */ }
+        }
+      } catch { /* A failed sync does not break browsing. */ }
+    })();
+    return () => { active = false; };
+  }, [isSignedIn, vendor?.id, getToken]);
+
+  const toggleSavedVendor = async () => {
+    if (!vendor) return;
+    setSaveError("");
+    if (isSignedIn) {
+      try {
+        const token = await getToken();
+        const response = await fetch(`/api/vendor-follows/${encodeURIComponent(vendor.id)}`, {
+          method: isSaved ? "DELETE" : "PUT",
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!response.ok) {
+          const result = await response.json().catch(() => ({}));
+          throw new Error(result.error || "Could not update saved vendors.");
+        }
+        setSavedVendorIds(current => isSaved ? current.filter(x => x !== vendor.id) : [...current, vendor.id]);
+      } catch (error) {
+        setSaveError(error instanceof Error ? error.message : "Could not save vendor.");
+      }
+      return;
+    }
+    const next = isSaved ? savedVendorIds.filter(x => x !== vendor.id) : [...savedVendorIds, vendor.id];
+    setSavedVendorIds(next);
+    try { localStorage.setItem(SAVED_VENDORS_KEY, JSON.stringify(next)); } catch { /* storage may be unavailable */ }
+  };
 
   if (isLoading) {
     return (
@@ -133,14 +203,26 @@ const VendorPage = () => {
               </p>
             </div>
             <div className="flex gap-2 w-full md:w-auto">
-              <Button variant="hero" className="flex-1 md:flex-none">
-                <MessageCircle className="w-4 h-4 mr-2" /> Message
+              <Button asChild variant="hero" className="flex-1 md:flex-none">
+                <Link to={`/messages?vendorId=${vendor.id}`}>
+                  <MessageCircle className="w-4 h-4 mr-2" /> Message vendor
+                </Link>
               </Button>
-              <Button variant="heroOutline" className="flex-1 md:flex-none">
-                Follow
+              <Button
+                type="button"
+                variant="heroOutline"
+                className="flex-1 md:flex-none"
+                onClick={toggleSavedVendor}
+                aria-pressed={isSaved}
+              >
+                <Bookmark className="w-4 h-4 mr-2" />
+                {isSaved ? "Saved" : "Save vendor"}
               </Button>
             </div>
           </div>
+          <p className="mt-5 border-t border-border pt-3 text-xs text-muted-foreground">
+            {isSignedIn ? "Saved vendors sync to your account." : "Saved locally on this device until you sign in."} Messaging is private to the signed-in customer and vendor.
+          </p>
         </div>
 
         <div className="mb-8">

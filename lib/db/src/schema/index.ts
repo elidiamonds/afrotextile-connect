@@ -24,3 +24,6 @@ export * from "./orders";
 export * from "./vendorReviewerAccessHistory";
 export * from "./vendorStorefrontHistory";
 export * from "./shopifyVendorProducts";
+export * from "./vendorFollows";
+export * from "./vendorConversations";
+export * from "./vendorMessages";
