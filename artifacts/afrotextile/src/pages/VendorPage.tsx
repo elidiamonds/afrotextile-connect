@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";\nimport { useAuth } from "@clerk/react";
 import { useParams, Link } from "react-router-dom";
 import {
   Star,
@@ -32,7 +32,7 @@ function readSavedVendors(): string[] {
 }
 
 const VendorPage = () => {
-  const { id } = useParams<{ id: string }>();
+  const { id } = useParams<{ id: string }>();\n  const { isSignedIn, getToken } = useAuth();\n  const [saveError, setSaveError] = useState("");
   const [savedVendorIds, setSavedVendorIds] = useState<string[]>(readSavedVendors);
   const {
     data: storedVendor,
@@ -59,17 +59,44 @@ const VendorPage = () => {
   const vendorProducts = (storedVendor?.products ?? []).map(mapApiProduct);
   const isSaved = vendor ? savedVendorIds.includes(vendor.id) : false;
 
-  const toggleSavedVendor = () => {
+  useEffect(() => {
+    if (!isSignedIn || !vendor) return;
+    let active = true;
+    (async () => {
+      try {
+        const token = await getToken();
+        const response = await fetch("/api/vendor-follows", { headers: { Authorization: `Bearer ${token}` } });
+        if (!response.ok) return;
+        const saved = await response.json() as Array<{ vendorId: string }>;
+        if (active) setSavedVendorIds(saved.map(item => item.vendorId));
+      } catch { /* A failed sync does not break browsing. */ }
+    })();
+    return () => { active = false; };
+  }, [isSignedIn, vendor?.id, getToken]);
+
+  const toggleSavedVendor = async () => {
     if (!vendor) return;
-    const next = isSaved
-      ? savedVendorIds.filter((savedId) => savedId !== vendor.id)
-      : [...savedVendorIds, vendor.id];
-    setSavedVendorIds(next);
-    try {
-      localStorage.setItem(SAVED_VENDORS_KEY, JSON.stringify(next));
-    } catch {
-      // The current page state still updates when browser storage is unavailable.
+    setSaveError("");
+    if (isSignedIn) {
+      try {
+        const token = await getToken();
+        const response = await fetch(`/api/vendor-follows/${encodeURIComponent(vendor.id)}`, {
+          method: isSaved ? "DELETE" : "PUT",
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!response.ok) {
+          const result = await response.json().catch(() => ({}));
+          throw new Error(result.error || "Could not update saved vendors.");
+        }
+        setSavedVendorIds(current => isSaved ? current.filter(x => x !== vendor.id) : [...current, vendor.id]);
+      } catch (error) {
+        setSaveError(error instanceof Error ? error.message : "Could not save vendor.");
+      }
+      return;
     }
+    const next = isSaved ? savedVendorIds.filter(x => x !== vendor.id) : [...savedVendorIds, vendor.id];
+    setSavedVendorIds(next);
+    try { localStorage.setItem(SAVED_VENDORS_KEY, JSON.stringify(next)); } catch { /* storage may be unavailable */ }
   };
 
   if (isLoading) {
@@ -164,14 +191,10 @@ const VendorPage = () => {
               </p>
             </div>
             <div className="flex gap-2 w-full md:w-auto">
-              <Button
-                type="button"
-                variant="hero"
-                className="flex-1 md:flex-none"
-                disabled
-                title="Direct vendor messaging is not available yet."
-              >
-                <MessageCircle className="w-4 h-4 mr-2" /> Messaging soon
+              <Button asChild variant="hero" className="flex-1 md:flex-none">
+                <Link to={`/messages?vendorId=${vendor.id}`}>
+                  <MessageCircle className="w-4 h-4 mr-2" /> Message vendor
+                </Link>
               </Button>
               <Button
                 type="button"
@@ -186,7 +209,7 @@ const VendorPage = () => {
             </div>
           </div>
           <p className="mt-5 border-t border-border pt-3 text-xs text-muted-foreground">
-            Saved vendors are stored on this device only. Account syncing and direct messaging are not available yet.
+            {isSignedIn ? "Saved vendors sync to your account." : "Saved locally on this device until you sign in."} Messaging is private to the signed-in customer and vendor.
           </p>
         </div>
 
