@@ -1,5 +1,5 @@
 import { Link, NavLink, useLocation } from "react-router-dom";
-import { ShoppingBag, Heart, Menu, X, Search, Sparkles, Package, Moon, Sun, ArrowUpRight } from "lucide-react";
+import { ShoppingBag, Heart, Menu, X, Search, Sparkles, Package, Moon, Sun, ArrowUpRight, Bookmark, MessageCircle } from "lucide-react";
 import { useAuth } from "@clerk/react";
 import { useCart } from "@/contexts/CartContext";
 import { useWishlist } from "@/contexts/WishlistContext";
@@ -129,6 +129,16 @@ const Navbar = () => {
               </span>
             )}
           </Link>
+          {isSignedIn && (
+            <Link to="/saved-vendors" aria-label="Saved vendors" data-testid="link-saved-vendors" className="hidden rounded-sm text-foreground transition-colors hover:text-primary sm:block">
+              <Bookmark className="h-5 w-5" />
+            </Link>
+          )}
+          {isSignedIn && (
+            <Link to="/messages" aria-label="Messages" data-testid="link-messages" className="hidden rounded-sm text-foreground transition-colors hover:text-primary sm:block">
+              <MessageCircle className="h-5 w-5" />
+            </Link>
+          )}
           {isSignedIn && (
             <Link to="/orders" className="hidden rounded-sm text-foreground transition-all hover:-translate-y-0.5 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:block" aria-label="Order history" data-testid="link-orders">
               <Package className="h-5 w-5" />
