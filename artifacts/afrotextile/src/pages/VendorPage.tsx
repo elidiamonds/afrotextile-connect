@@ -68,10 +68,19 @@ const VendorPage = () => {
     (async () => {
       try {
         const token = await getToken();
+        const localIds = readSavedVendors();
         const response = await fetch("/api/vendor-follows", { headers: { Authorization: `Bearer ${token}` } });
         if (!response.ok) return;
         const saved = await response.json() as Array<{ vendorId: string }>;
-        if (active) setSavedVendorIds(saved.map(item => item.vendorId));
+        const alreadySaved = new Set(saved.map(item => item.vendorId));
+        const migrated = await Promise.allSettled(localIds.filter(localId => !alreadySaved.has(localId)).map(async localId => {
+          const result = await fetch(`/api/vendor-follows/${encodeURIComponent(localId)}`, { method: "PUT", headers: { Authorization: `Bearer ${token}` } });
+          if (result.ok) alreadySaved.add(localId);
+        }));
+        if (active) {
+          setSavedVendorIds([...alreadySaved]);
+          try { localStorage.setItem(SAVED_VENDORS_KEY, JSON.stringify(localIds.filter(localId => !alreadySaved.has(localId)))); } catch { /* optional migration cache */ }
+        }
       } catch { /* A failed sync does not break browsing. */ }
     })();
     return () => { active = false; };
