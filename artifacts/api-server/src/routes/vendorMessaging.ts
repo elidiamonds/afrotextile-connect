@@ -1,12 +1,24 @@
 import { Router, type IRouter, type Request } from "express";
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, sql } from "drizzle-orm";
 import { clerkClient, getAuth } from "@clerk/express";
 import { z } from "zod";
+import { isMessageRateLimited } from "./messageRateLimit";
 import { db, vendorConversationsTable, vendorMessagesTable, vendorsTable } from "@workspace/db";
 
 const router: IRouter = Router();
 const userId = (req: Request) => getAuth(req).userId ?? null;
 const messageBody = z.string().trim().min(1).max(2000);
+async function messageRateLimitReached(sender: string): Promise<boolean> {
+  const since = new Date(Date.now() - 60_000);
+  const [recent] = await db.select({ total: count() }).from(vendorMessagesTable)
+    .where(and(eq(vendorMessagesTable.senderUserId, sender), gt(vendorMessagesTable.createdAt, since)));
+  return isMessageRateLimited(recent.total);
+}
+
+function respondRateLimited(res: import("express").Response): void {
+  res.setHeader("Retry-After", "60");
+  res.status(429).json({ error: "Message limit reached. Please wait a minute before sending another message." });
+}
 
 async function participantConversation(id: string, user: string) {
   const [conversation] = await db.select({ conversation: vendorConversationsTable, vendorName: vendorsTable.businessName, vendorOwner: vendorsTable.ownerUserId })
@@ -41,6 +53,7 @@ router.post("/messages/conversations", async (req, res): Promise<void> => {
   const [vendor] = await db.select({ id: vendorsTable.id, status: vendorsTable.status, ownerUserId: vendorsTable.ownerUserId }).from(vendorsTable).where(eq(vendorsTable.id, input.data.vendorId));
   if (!vendor || vendor.status !== "approved") { res.status(404).json({ error: "Approved vendor not found" }); return; }
   if (vendor.ownerUserId === user) { res.status(400).json({ error: "You cannot message your own storefront." }); return; }
+  if (await messageRateLimitReached(user)) { respondRateLimited(res); return; }
   const conversation = await db.transaction(async (tx) => {
     await tx.insert(vendorConversationsTable).values({ customerUserId: user, vendorId: vendor.id }).onConflictDoNothing();
     const [found] = await tx.select().from(vendorConversationsTable).where(and(eq(vendorConversationsTable.customerUserId, user), eq(vendorConversationsTable.vendorId, vendor.id)));
@@ -68,6 +81,7 @@ router.post("/messages/conversations/:id/messages", async (req, res): Promise<vo
   if (!(await participantConversation(id, user))) { res.status(404).json({ error: "Conversation not found" }); return; }
   const input = messageBody.safeParse(req.body?.body);
   if (!input.success) { res.status(400).json({ error: "Message must contain 1–2,000 characters." }); return; }
+  if (await messageRateLimitReached(user)) { respondRateLimited(res); return; }
   const [message] = await db.transaction(async (tx) => {
     const [inserted] = await tx.insert(vendorMessagesTable).values({ conversationId: id, senderUserId: user, body: input.data }).returning();
     await tx.update(vendorConversationsTable).set({ updatedAt: new Date() }).where(eq(vendorConversationsTable.id, id));
