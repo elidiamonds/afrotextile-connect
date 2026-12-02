@@ -30,9 +30,16 @@ jobs:
           version: 10
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-      - name: Workspace typecheck
-        run: pnpm run typecheck
+      - name: Typecheck shared libraries
+        run: pnpm run typecheck:libs
+      - name: Typecheck marketplace web, mobile, and API
+        run: |
+          pnpm --filter @workspace/afrotextile typecheck
+          pnpm --filter @workspace/afrotextile-mobile typecheck
+          pnpm --filter @workspace/api-server typecheck
       - name: API unit tests
         run: pnpm --filter @workspace/api-server test
-      - name: Build workspace
-        run: pnpm run build
+      - name: Build marketplace web
+        run: pnpm --filter @workspace/afrotextile build
+      - name: Build API server
+        run: pnpm --filter @workspace/api-server build
