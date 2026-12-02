@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";\nimport { useAuth } from "@clerk/react";
+import { useEffect, useState } from "react";
+import { useAuth } from "@clerk/react";
 import { useParams, Link } from "react-router-dom";
 import {
   Star,
@@ -32,7 +33,9 @@ function readSavedVendors(): string[] {
 }
 
 const VendorPage = () => {
-  const { id } = useParams<{ id: string }>();\n  const { isSignedIn, getToken } = useAuth();\n  const [saveError, setSaveError] = useState("");
+  const { id } = useParams<{ id: string }>();
+  const { isSignedIn, getToken } = useAuth();
+  const [saveError, setSaveError] = useState("");
   const [savedVendorIds, setSavedVendorIds] = useState<string[]>(readSavedVendors);
   const {
     data: storedVendor,
