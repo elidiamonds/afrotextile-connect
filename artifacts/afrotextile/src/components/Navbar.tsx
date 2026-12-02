@@ -194,6 +194,7 @@ const Navbar = () => {
               <ArrowUpRight className="h-4 w-4 text-primary/60" aria-hidden="true" />
               </NavLink>
             ))}
+            {isSignedIn && <div className="mt-3 grid grid-cols-2 gap-2 border-t border-border pt-3"><Link to="/saved-vendors" onClick={() => setMobileOpen(false)} className="rounded border border-border px-3 py-3 text-sm">Saved vendors</Link><Link to="/messages" onClick={() => setMobileOpen(false)} className="rounded border border-border px-3 py-3 text-sm">Messages</Link></div>}
           </div>
         </div>
       </div>
