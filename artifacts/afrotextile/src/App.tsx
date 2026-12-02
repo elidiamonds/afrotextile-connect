@@ -24,7 +24,9 @@ import { publishableKeyFromHost } from "@clerk/react/internal";
 import { dark } from "@clerk/themes";
 import VendorDashboardPage from "@/pages/VendorDashboardPage";
 import VendorAdminPage from "@/pages/VendorAdminPage";
-import OrdersPage from "@/pages/OrdersPage";\nimport SavedVendorsPage from "@/pages/SavedVendorsPage";\nimport MessagesPage from "@/pages/MessagesPage";
+import OrdersPage from "@/pages/OrdersPage";
+import SavedVendorsPage from "@/pages/SavedVendorsPage";
+import MessagesPage from "@/pages/MessagesPage";
 
 const queryClient = new QueryClient();
 
@@ -68,7 +70,9 @@ const App = () => (
                     <Route path="/shop" element={<ShopPage />} />
                     <Route path="/product/:id" element={<ProductPage />} />
                     <Route path="/cart" element={<CartPage />} />
-                    <Route path="/orders" element={<OrdersPage />} />\n                    <Route path="/saved-vendors" element={<SavedVendorsPage />} />\n                    <Route path="/messages" element={<MessagesPage />} />
+                    <Route path="/orders" element={<OrdersPage />} />
+                    <Route path="/saved-vendors" element={<SavedVendorsPage />} />
+                    <Route path="/messages" element={<MessagesPage />} />
                     <Route path="/about" element={<AboutPage />} />
                     <Route path="/contact" element={<ContactPage />} />
                     <Route path="/store/:id" element={<VendorPage />} />
