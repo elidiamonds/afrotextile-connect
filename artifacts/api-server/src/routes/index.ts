@@ -10,6 +10,7 @@ import vendorFollowsRouter from "./vendorFollows";
 import vendorMessagingRouter from "./vendorMessaging";
 import newsletterRouter from "./newsletter";
 import trendDeskRouter from "./trendDesk";
+import trendsRouter from "./trends";
 
 const router: IRouter = Router();
 
@@ -24,5 +25,6 @@ router.use(vendorFollowsRouter);
 router.use(vendorMessagingRouter);
 router.use(newsletterRouter);
 router.use(trendDeskRouter);
+router.use(trendsRouter);
 
 export default router;
