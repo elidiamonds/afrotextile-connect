@@ -754,8 +754,9 @@ router.get("/shopify/storefronts/:vendorId/products", async (req, res): Promise<
     }
 
     const ids = mappings.slice(0, 100).map((mapping) => mapping.productId);
-    const result = await admin<{ nodes: Array<PublicShopifyProduct | null> }>(`
+    const result = await admin<{ shop: { currencyCode: string }; nodes: Array<PublicShopifyProduct | null> }>(`
       query AfrotextilePublicVendorProducts($ids: [ID!]!) {
+        shop { currencyCode }
         nodes(ids: $ids) {
           ... on Product {
             id handle title description productType tags status
@@ -782,7 +783,7 @@ router.get("/shopify/storefronts/:vendorId/products", async (req, res): Promise<
         price: Number(variant.price),
         ...(variant.compareAtPrice && Number(variant.compareAtPrice) > Number(variant.price)
           ? { originalPrice: Number(variant.compareAtPrice) } : {}),
-        currencyCode: "USD",
+        currencyCode: result.shop.currencyCode,
         availableForSale: variant.availableForSale,
         quantityAvailable: variant.inventoryQuantity,
         options: variant.selectedOptions,
