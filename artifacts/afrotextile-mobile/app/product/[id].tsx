@@ -2,6 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { router, useLocalSearchParams } from "expo-router";
 import React, { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import {
   Alert,
   Image,
@@ -14,24 +15,46 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
-import { productImages, products } from "@/constants/mockData";
+import { productImages } from "@/constants/mockData";
+import { findVariantForSize, formatMobileMoney, getShopifyProduct, priceForSize } from "@/lib/shopify";
 import { useCart } from "@/contexts/CartContext";
 import { useWishlist } from "@/contexts/WishlistContext";
 
 export default function ProductDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const productId = Array.isArray(id) ? id[0] : id;
+  const productQuery = useQuery({
+    queryKey: ["mobile-shopify-product", productId],
+    queryFn: () => getShopifyProduct(productId),
+    enabled: Boolean(productId),
+  });
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { addToCart } = useCart();
   const { toggleWishlist, isWishlisted } = useWishlist();
   const [selectedSize, setSelectedSize] = useState<string | null>(null);
 
-  const product = products.find((p) => p.id === id);
+  const product = productQuery.data;
 
-  if (!product) {
+  if (productQuery.isLoading) {
     return (
       <View style={[styles.center, { backgroundColor: colors.background }]}>
-        <Text style={[styles.notFound, { color: colors.foreground }]}>Product not found</Text>
+        <Text style={[styles.notFound, { color: colors.mutedForeground }]}>Loading product…</Text>
+      </View>
+    );
+  }
+
+  if (productQuery.isError || !product) {
+    return (
+      <View style={[styles.center, { backgroundColor: colors.background }]}>
+        <Text style={[styles.notFound, { color: colors.foreground }]}>
+          {productQuery.isError ? "This product could not be loaded." : "Product not found"}
+        </Text>
+        {productQuery.isError && (
+          <Pressable onPress={() => { void productQuery.refetch(); }}>
+            <Text style={{ color: colors.gold, marginTop: 12 }}>Try again</Text>
+          </Pressable>
+        )}
       </View>
     );
   }
@@ -40,12 +63,16 @@ export default function ProductDetailScreen() {
 
   const handleAddToCart = () => {
     if (!selectedSize) {
-      Alert.alert("Select a size", "Please choose your size before adding to cart.");
+      Alert.alert("Select an option", "Please choose an available size or variant before adding to cart.");
+      return;
+    }
+    if (!findVariantForSize(product, selectedSize)) {
+      Alert.alert("Unavailable option", "This variant is no longer available. Refresh the product and choose another option.");
       return;
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     addToCart(product, selectedSize);
-    Alert.alert("Added to cart!", `${product.name} (${selectedSize}) is in your cart.`);
+    Alert.alert("Added to cart", "Your selected product variant is now in your cart.");
   };
 
   const topPad = Platform.OS === "web" ? 67 : insets.top;
@@ -81,7 +108,7 @@ export default function ProductDetailScreen() {
       >
         {/* Product Image */}
         <Image
-          source={productImages[product.imageKey]}
+          source={product.imageUrl ? { uri: product.imageUrl } : productImages[product.imageKey]}
           style={styles.heroImage}
           resizeMode="cover"
         />
@@ -106,11 +133,13 @@ export default function ProductDetailScreen() {
           </View>
 
           {/* Vendor */}
-          <Pressable onPress={() => router.push(`/vendor/${product.vendorId}`)}>
-            <Text style={[styles.vendorLink, { color: colors.gold }]}>
-              {product.vendor} ›
-            </Text>
-          </Pressable>
+          {product.vendorId ? (
+            <Pressable onPress={() => router.push(`/vendor/${product.vendorId}`)}>
+              <Text style={[styles.vendorLink, { color: colors.gold }]}>{product.vendor} ›</Text>
+            </Pressable>
+          ) : (
+            <Text style={[styles.vendorLink, { color: colors.mutedForeground }]}>{product.vendor}</Text>
+          )}
 
           <Text style={[styles.productName, { color: colors.foreground }]}>{product.name}</Text>
 
@@ -149,6 +178,7 @@ export default function ProductDetailScreen() {
           <View style={styles.sizes}>
             {product.sizes.map((size) => {
               const active = selectedSize === size;
+              const available = Boolean(findVariantForSize(product, size));
               return (
                 <Pressable
                   key={size}
@@ -158,8 +188,10 @@ export default function ProductDetailScreen() {
                       backgroundColor: active ? colors.gold : colors.muted,
                       borderColor: active ? colors.gold : colors.border,
                       borderRadius: colors.radius,
+                      opacity: available ? 1 : 0.4,
                     },
                   ]}
+                  disabled={!available}
                   onPress={() => setSelectedSize(size)}
                 >
                   <Text style={[styles.sizeText, { color: active ? colors.primaryForeground : colors.foreground }]}>
@@ -207,7 +239,7 @@ export default function ProductDetailScreen() {
         >
           <Ionicons name="bag-add-outline" size={20} color={selectedSize ? colors.primaryForeground : colors.mutedForeground} />
           <Text style={[styles.addToCartText, { color: selectedSize ? colors.primaryForeground : colors.mutedForeground }]}>
-            {selectedSize ? `Add to Cart · $${product.price}` : "Select a Size"}
+            {selectedSize ? `Add to Cart · ${formatMobileMoney(priceForSize(product, selectedSize), product.currencyCode)}` : product.inStock ? "Select a Size" : "Currently unavailable"}
           </Text>
         </Pressable>
       </View>
