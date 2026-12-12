@@ -835,6 +835,13 @@ router.get("/shopify/storefronts/:vendorId/products", async (req, res): Promise<
     res.json(products);
   } catch (error) {
     req.log.error({ err: error }, "Could not load Shopify vendor storefront");
+    const previous = publicStorefrontCache.get(String(req.params.vendorId ?? ""));
+    if (previous) {
+      res.setHeader("Cache-Control", "public, max-age=30, stale-while-revalidate=300");
+      res.setHeader("Warning", '110 - "Response is stale"');
+      res.json(previous.products);
+      return;
+    }
     res.status(502).json({ error: error instanceof Error ? error.message : "Could not load vendor products." });
   }
 });
