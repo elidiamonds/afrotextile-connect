@@ -8,6 +8,7 @@ import shopifyRouter from "./shopify";
 import shopifyVendorCatalogRouter from "./shopifyVendorCatalog";
 import vendorFollowsRouter from "./vendorFollows";
 import vendorMessagingRouter from "./vendorMessaging";
+import newsletterRouter from "./newsletter";
 
 const router: IRouter = Router();
 
@@ -20,5 +21,6 @@ router.use(shopifyRouter);
 router.use(shopifyVendorCatalogRouter);
 router.use(vendorFollowsRouter);
 router.use(vendorMessagingRouter);
+router.use(newsletterRouter);
 
 export default router;
