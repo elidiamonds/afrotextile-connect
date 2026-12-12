@@ -13,8 +13,35 @@ const HomePage = () => {
   const trending = products.filter((p) => p.isTrending);
   const newArrivals = products.filter((p) => p.isNew);
   const [email, setEmail] = useState("");
+  const [newsletterConsent, setNewsletterConsent] = useState(false);
+  const [newsletterSubmitting, setNewsletterSubmitting] = useState(false);
+  const [newsletterMessage, setNewsletterMessage] = useState("");
+  const [newsletterError, setNewsletterError] = useState("");
   const [search, setSearch] = useState("");
   const navigate = useNavigate();
+
+  const handleNewsletterSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setNewsletterSubmitting(true);
+    setNewsletterMessage("");
+    setNewsletterError("");
+    try {
+      const response = await fetch("/api/newsletter/subscribe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ email, consent: newsletterConsent }),
+      });
+      const result = await response.json() as { message?: string; error?: string };
+      if (!response.ok) throw new Error(result.error || "Your subscription could not be saved.");
+      setNewsletterMessage(result.message || "Your email has been saved for Afrotextile updates.");
+      setEmail("");
+      setNewsletterConsent(false);
+    } catch (error) {
+      setNewsletterError(error instanceof Error ? error.message : "Your subscription could not be saved.");
+    } finally {
+      setNewsletterSubmitting(false);
+    }
+  };
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -287,7 +314,7 @@ const HomePage = () => {
           <p className="text-muted-foreground font-sans mb-8">
             Exclusive drops, vendor spotlights, and member-only offers — straight to your inbox.
           </p>
-          <form onSubmit={(e) => { e.preventDefault(); setEmail(""); }} className="flex flex-col sm:flex-row gap-3 max-w-md mx-auto">
+          <form onSubmit={handleNewsletterSubmit} className="flex flex-col gap-3 max-w-md mx-auto">
             <input
               type="email"
               value={email}
@@ -296,7 +323,21 @@ const HomePage = () => {
               className="flex-1 h-11 px-4 rounded-sm bg-muted border border-border text-foreground placeholder:text-muted-foreground font-sans text-sm focus:outline-none focus:border-primary transition-colors"
               required
             />
-            <Button variant="hero" className="h-11 px-6">Subscribe</Button>
+            <label className="flex items-start gap-2 text-left text-xs leading-5 text-muted-foreground">
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={newsletterConsent}
+                onChange={(event) => setNewsletterConsent(event.target.checked)}
+                required
+              />
+              I agree to receive Afrotextile product updates, vendor spotlights and occasional offers by email.
+            </label>
+            {newsletterError && <p role="alert" className="text-left text-sm text-destructive">{newsletterError}</p>}
+            {newsletterMessage && <p role="status" className="text-left text-sm text-primary">{newsletterMessage}</p>}
+            <Button type="submit" variant="hero" className="h-11 px-6" disabled={newsletterSubmitting || !newsletterConsent}>
+              {newsletterSubmitting ? "Saving…" : "Subscribe"}
+            </Button>
           </form>
         </div>
       </section>
