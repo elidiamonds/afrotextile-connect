@@ -5,6 +5,7 @@ import React from "react";
 import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { useColors } from "@/hooks/useColors";
 import { Product, productImages } from "@/constants/mockData";
+import { formatMobileMoney } from "@/lib/shopify";
 import { useWishlist } from "@/contexts/WishlistContext";
 
 interface ProductCardProps {
@@ -28,7 +29,7 @@ export function ProductCard({ product }: ProductCardProps) {
     >
       <View style={[styles.imageContainer, { borderTopLeftRadius: colors.radius, borderTopRightRadius: colors.radius }]}>
         <Image
-          source={productImages[product.imageKey]}
+          source={product.imageUrl ? { uri: product.imageUrl } : productImages[product.imageKey]}
           style={styles.image}
           resizeMode="cover"
         />
@@ -55,19 +56,21 @@ export function ProductCard({ product }: ProductCardProps) {
           {product.name}
         </Text>
         <View style={styles.priceRow}>
-          <Text style={[styles.price, { color: colors.gold }]}>${product.price}</Text>
+          <Text style={[styles.price, { color: colors.gold }]}>{formatMobileMoney(product.price, product.currencyCode)}</Text>
           {product.originalPrice && (
             <Text style={[styles.originalPrice, { color: colors.mutedForeground }]}>
               ${product.originalPrice}
             </Text>
           )}
         </View>
-        <View style={styles.ratingRow}>
-          <Ionicons name="star" size={12} color={colors.gold} />
-          <Text style={[styles.ratingText, { color: colors.mutedForeground }]}>
-            {product.rating} ({product.reviews})
-          </Text>
-        </View>
+        {product.rating > 0 && (
+          <View style={styles.ratingRow}>
+            <Ionicons name="star" size={12} color={colors.gold} />
+            <Text style={[styles.ratingText, { color: colors.mutedForeground }]}>
+              {product.rating} ({product.reviews})
+            </Text>
+          </View>
+        )}
       </View>
     </Pressable>
   );
