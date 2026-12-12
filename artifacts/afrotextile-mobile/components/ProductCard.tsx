@@ -59,7 +59,7 @@ export function ProductCard({ product }: ProductCardProps) {
           <Text style={[styles.price, { color: colors.gold }]}>{formatMobileMoney(product.price, product.currencyCode)}</Text>
           {product.originalPrice && (
             <Text style={[styles.originalPrice, { color: colors.mutedForeground }]}>
-              ${product.originalPrice}
+              {formatMobileMoney(product.originalPrice, product.currencyCode)}
             </Text>
           )}
         </View>
