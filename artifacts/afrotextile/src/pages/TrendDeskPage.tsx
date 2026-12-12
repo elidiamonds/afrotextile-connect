@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import {
   Archive,
@@ -17,7 +18,6 @@ import {
   dedupeTrendSignals,
   getNigerianProduct,
   NIGERIAN_FASHION_PINTEREST_BOARD,
-  TREND_DESK_STORAGE_KEY,
   TrendDecision,
   TrendSignal,
   TrendSignalStatus,
@@ -28,15 +28,23 @@ import { NigerianFashionCarousel } from "@/components/NigerianFashionCarousel";
 type DeskFilter = TrendSignalStatus;
 type Decisions = Record<string, TrendDecision>;
 
-const readDecisions = (): Decisions => {
-  try {
-    const stored = window.localStorage.getItem(TREND_DESK_STORAGE_KEY);
-    if (!stored) return {};
-    return JSON.parse(stored) as Decisions;
-  } catch {
-    return {};
+async function requestDecisions<T>(url: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(url, {
+    ...init,
+    credentials: "same-origin",
+    headers: {
+      Accept: "application/json",
+      ...(init?.body ? { "Content-Type": "application/json" } : {}),
+      ...init?.headers,
+    },
+  });
+  if (!response.ok) {
+    const payload = await response.json().catch(() => ({})) as { error?: string };
+    throw new Error(payload.error || "Trend Desk request failed.");
   }
-};
+  if (response.status === 204) return undefined as T;
+  return response.json() as Promise<T>;
+}
 
 const lagosDateLabel = () =>
   new Intl.DateTimeFormat("en-GB", {
@@ -56,19 +64,33 @@ const statusLabels: Record<DeskFilter, string> = {
 
 const TrendDeskPage = () => {
   const signals = useMemo(() => dedupeTrendSignals(curatedTrendSignals), []);
-  const [decisions, setDecisions] = useState<Decisions>({});
-  const [hydrated, setHydrated] = useState(false);
+  const queryClient = useQueryClient();
   const [filter, setFilter] = useState<DeskFilter>("inbox");
   const [notice, setNotice] = useState("Desk ready for review.");
-
-  useEffect(() => {
-    setDecisions(readDecisions());
-    setHydrated(true);
-  }, []);
-
-  useEffect(() => {
-    if (hydrated) window.localStorage.setItem(TREND_DESK_STORAGE_KEY, JSON.stringify(decisions));
-  }, [decisions, hydrated]);
+  const decisionsQuery = useQuery({
+    queryKey: ["trend-desk-decisions"],
+    queryFn: () => requestDecisions<Decisions>("/api/trend-desk/decisions"),
+    staleTime: 15_000,
+  });
+  const decisions = decisionsQuery.data ?? {};
+  const saveDecision = useMutation({
+    mutationFn: (input: { signalId: string; status: Exclude<TrendSignalStatus, "inbox"> }) =>
+      requestDecisions("/api/trend-desk/decisions", { method: "POST", body: JSON.stringify(input) }),
+    onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: ["trend-desk-decisions"] }); },
+    onError: (error) => setNotice(error instanceof Error ? error.message : "Could not save editorial decision."),
+  });
+  const removeDecision = useMutation({
+    mutationFn: (signalId: string) => requestDecisions(
+      "/api/trend-desk/decisions/" + encodeURIComponent(signalId), { method: "DELETE" },
+    ),
+    onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: ["trend-desk-decisions"] }); },
+    onError: (error) => setNotice(error instanceof Error ? error.message : "Could not restore this signal."),
+  });
+  const resetDecisions = useMutation({
+    mutationFn: () => requestDecisions("/api/trend-desk/decisions", { method: "DELETE" }),
+    onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: ["trend-desk-decisions"] }); },
+    onError: (error) => setNotice(error instanceof Error ? error.message : "Could not reset review history."),
+  });
 
   const visibleSignals = signals.filter((signal) => {
     const status = decisions[signal.id]?.status ?? "inbox";
@@ -85,32 +107,30 @@ const TrendDeskPage = () => {
   );
 
   const updateSignal = (signal: TrendSignal, status: Exclude<TrendSignalStatus, "inbox">) => {
-    setDecisions((current) => ({
-      ...current,
-      [signal.id]: { status, updatedAt: new Date().toISOString() },
-    }));
-    setNotice(
-      status === "approved"
-        ? `"${signal.title}" is ready for the Nigerian edit.`
-        : status === "snoozed"
-          ? `"${signal.title}" moved to Snoozed.`
-          : `"${signal.title}" dismissed from today's desk.`,
-    );
+    saveDecision.mutate({ signalId: signal.id, status }, {
+      onSuccess: () => setNotice(
+        status === "approved"
+          ? '"' + signal.title + '" is ready for the Nigerian edit.'
+          : status === "snoozed"
+            ? '"' + signal.title + '" moved to Snoozed.'
+            : '"' + signal.title + '" dismissed from today\'s desk.',
+      ),
+    });
   };
 
   const restoreSignal = (signal: TrendSignal) => {
-    setDecisions((current) => {
-      const next = { ...current };
-      delete next[signal.id];
-      return next;
+    removeDecision.mutate(signal.id, {
+      onSuccess: () => setNotice('"' + signal.title + '" returned to Inbox.'),
     });
-    setNotice(`"${signal.title}" returned to Inbox.`);
   };
 
   const resetDesk = () => {
-    setDecisions({});
-    setFilter("inbox");
-    setNotice("Review history cleared. The desk is fresh again.");
+    resetDecisions.mutate(undefined, {
+      onSuccess: () => {
+        setFilter("inbox");
+        setNotice("Review history cleared. The desk is fresh again.");
+      },
+    });
   };
 
   return (
