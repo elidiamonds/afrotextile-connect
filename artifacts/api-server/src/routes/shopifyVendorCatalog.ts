@@ -481,6 +481,11 @@ router.get("/shopify/vendors/:vendorId/orders", async (req, res): Promise<void> 
       res.status(permission.error).json({ error: permission.message });
       return;
     }
+    const actor = permission.vendor.ownerUserId === permission.userId
+      ? null
+      : await clerkClient.users.getUser(permission.userId);
+    const canFulfill = permission.vendor.ownerUserId === permission.userId ||
+      (actor ? hasAdministratorAccess(actor) : false);
     const mappings = await db.select().from(shopifyVendorProductsTable)
       .where(eq(shopifyVendorProductsTable.vendorId, permission.vendor.id));
     if (mappings.length === 0) {
@@ -530,6 +535,7 @@ router.get("/shopify/vendors/:vendorId/orders", async (req, res): Promise<void> 
       );
       return [{
         id: order.id,
+        canFulfill,
         name: order.name,
         createdAt: order.createdAt,
         financialStatus: order.displayFinancialStatus,
