@@ -10,7 +10,7 @@ type PinItem = {
   source: TrendSource;
 };
 type FeedName = "combined" | "nigerian" | "african";
-type FeedCache = { items: PinItem[]; refreshedAt: number };
+type FeedCache = { items: PinItem[]; refreshedAt: number; checkedAt: number };
 
 const NIGERIAN_FEEDS = [
   "bukkysun/ankara-styles",
@@ -97,14 +97,18 @@ async function refreshFeed(name: "nigerian" | "african"): Promise<FeedCache> {
   const source: TrendSource = name === "nigerian" ? "Nigerian" : "African";
   const results = await Promise.allSettled(boards.map((board) => fetchBoard(board, source)));
   const items = uniqueNewest(results.flatMap((result) => result.status === "fulfilled" ? result.value : []));
-  const entry = { items, refreshedAt: Date.now() };
+  const checkedAt = Date.now();
+  const previous = cache.get(name);
+  const entry: FeedCache = items.length > 0 || !previous
+    ? { items, refreshedAt: checkedAt, checkedAt }
+    : { ...previous, checkedAt };
   cache.set(name, entry);
   return entry;
 }
 
 async function loadFeed(name: FeedName): Promise<FeedCache> {
   const cached = cache.get(name);
-  if (cached && Date.now() - cached.refreshedAt < CACHE_TTL_MS) return cached;
+  if (cached && Date.now() - cached.checkedAt < CACHE_TTL_MS) return cached;
   const running = inFlight.get(name);
   if (running) return running;
 
@@ -118,7 +122,11 @@ async function loadFeed(name: FeedName): Promise<FeedCache> {
       ...nigerian.items.filter((item) => item.source === "Nigerian"),
       ...african.items,
     ]);
-    const entry = { items: combined, refreshedAt: Math.max(nigerian.refreshedAt, african.refreshedAt) };
+    const checkedAt = Date.now();
+    const previous = cache.get("combined");
+    const entry: FeedCache = combined.length > 0 || !previous
+      ? { items: combined, refreshedAt: Math.max(nigerian.refreshedAt, african.refreshedAt), checkedAt }
+      : { ...previous, checkedAt };
     cache.set("combined", entry);
     return entry;
   })();
@@ -137,12 +145,13 @@ router.get("/trends", async (req, res): Promise<void> => {
     return;
   }
   try {
+    const previous = cache.get(value);
     const feed = await loadFeed(value);
     res.setHeader("Cache-Control", "public, max-age=300, stale-while-revalidate=3600");
     res.json({
       items: feed.items,
       source: value,
-      cached: Date.now() - feed.refreshedAt < CACHE_TTL_MS,
+      cached: Boolean(previous && previous.refreshedAt === feed.refreshedAt),
       lastRefreshed: new Date(feed.refreshedAt).toISOString(),
       refreshIntervalHours: 24,
     });
