@@ -280,7 +280,7 @@ const HomePage = () => {
                   <p className="mb-3 text-xs font-sans uppercase tracking-wider text-muted-foreground">{v.location} · {v.category}</p>
                   <p className="mb-3 line-clamp-2 text-sm font-sans leading-relaxed text-muted-foreground">{v.description}</p>
                   <span className="inline-flex items-center gap-1 text-xs font-sans uppercase tracking-wider text-primary">
-                    {v.productCount} published products <ArrowRight className="h-3 w-3" />
+                    {v.productCount} listed catalogue products <ArrowRight className="h-3 w-3" />
                   </span>
                 </div>
               </Link>
