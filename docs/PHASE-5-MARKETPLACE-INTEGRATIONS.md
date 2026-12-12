@@ -18,7 +18,7 @@ This document describes the implementation on `phase-5-unified-marketplace-opera
 - Mobile product and catalogue requests use the API origin configured through `EXPO_PUBLIC_API_BASE_URL`. Set it to the API origin (scheme and host only, no trailing slash) in the native build environment. The web build uses same-origin API requests.
 
 ### Newsletter
-- The homepage captures an explicit consent choice and persists normalized email addresses in `newsletter_subscriptions`.
+- The homepage captures an explicit consent choice and persists normalized email addresses in `newsletter_subscriptions` with `pending` status. The interest list does not claim to send or subscribe users to email campaigns until a delivery provider and unsubscribe process are configured.
 - Invalid addresses are rejected; repeated signups update the existing subscription; the endpoint has a basic per-process IP rate limit.
 - This is a subscription database, not an email campaign system. No welcome email, confirmation email, unsubscribe link delivery, or marketing campaign is sent until an email provider and its credentials are configured.
 
@@ -38,7 +38,7 @@ This document describes the implementation on `phase-5-unified-marketplace-opera
 
 2. Set `EXPO_PUBLIC_API_BASE_URL` for each native Expo build to the deployed API origin. Rebuild the native app after changing it; this is a public URL setting, not a secret.
 
-3. Ensure the connected Shopify Admin app has the required order-read and fulfillment-write permissions, in addition to the product, inventory, and publication permissions used by vendor catalogue management. Reconnect/re-authorize the Shopify connector after changing scopes. The vendor order list requests the 50 most recent orders and includes only mapped products. Historical order access beyond Shopify's normal order-access window may require additional Shopify approval.
+3. Ensure the connected Shopify Admin app has the required order-read and fulfillment-write permissions, in addition to product, inventory, publication, and product-listing permissions used by vendor catalogue management and the public storefront product lookup. Reconnect/re-authorize the Shopify connector after changing scopes. The vendor order list requests the 50 most recent orders and includes only mapped products. Historical order access beyond Shopify's normal order-access window may require additional Shopify approval.
 
 4. Configure Clerk in the web/API environment. Assign Trend Desk access only to trusted staff using the metadata values documented above.
 
@@ -49,11 +49,14 @@ This document describes the implementation on `phase-5-unified-marketplace-opera
 ## Known work still requiring service configuration or further implementation
 
 - Shopify order retrieval/fulfillment is a live Admin API read/write path. It is not an inbound Shopify webhook mirror into the internal `orders` tables. Internal marketplace orders and Shopify Storefront orders remain separate sources of truth.
-- The mobile app currently supports guest Storefront shopping and hosted checkout. Clerk mobile sign-in, cross-device account state, and server-synced wishlist/cart are not implemented because the Expo Clerk SDK and native redirect configuration are not installed/configured in this repository.
+- Shopify-managed vendor products are displayed on public vendor pages; vendor listing counts include Shopify product mappings and legacy published marketplace products. Vendor storefront product results are cached briefly and the last good result is served during transient Shopify outages.
 - Newsletter double opt-in, unsubscribe link delivery, email campaigns, bounce handling, and suppression-list synchronization require an email provider.
 - Pinterest RSS is an unofficial external feed. An officially supported Pinterest API/partner integration would require the appropriate app access, credentials, and review.
 - End-to-end testing against a connected Shopify store, Clerk accounts, a configured database, and actual mobile builds is still required. CI typecheck/build/test results must be green before merge.
 - Production deployment, DNS, Shopify scope authorization, database migration, secret provisioning, monitoring, backup/restore verification, and app-store publishing are not performed by this branch.
+
+- Shopify Storefront orders and legacy internal marketplace orders remain separate sources of truth. There is not yet an inbound Shopify webhook mirror into the internal `orders` and `order_items` tables, so unified reporting/reconciliation still requires a webhook or reconciliation job.
+- The mobile app currently supports guest Storefront shopping and hosted checkout. Clerk mobile sign-in, cross-device account state, and server-synced wishlist/cart are not implemented because the Expo Clerk SDK and native redirect configuration are not installed/configured in this repository.
 
 ## Release rule
 
