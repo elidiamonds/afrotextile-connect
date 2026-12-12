@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, ExternalLink } from "lucide-react";
 import { Link } from "react-router-dom";
 import catWomen from "@/assets/nigerian-women-pinterest.jpg";
@@ -9,7 +10,7 @@ import catFabrics from "@/assets/cat-fabrics.jpg";
 
 const boardUrl = "https://www.pinterest.com/maryodiaseugbo/nigeria-fashion/";
 
-const slides = [
+const fallbackSlides = [
   {
     title: "The modern Nigerian woman",
     category: "Women's fashion",
@@ -52,22 +53,52 @@ const slides = [
   },
 ];
 
+type LiveTrendResponse = {
+  items: Array<{ id: string; title: string; image: string; link: string; date: string; source: "Nigerian" | "African" }>;
+  source: string;
+  lastRefreshed: string;
+};
+
 export function NigerianFashionCarousel() {
   const [activeIndex, setActiveIndex] = useState(0);
   const [paused, setPaused] = useState(false);
-  const activeSlide = slides[activeIndex];
+  const trendsQuery = useQuery({
+    queryKey: ["pinterest-trends", "combined"],
+    queryFn: async () => {
+      const response = await fetch("/api/trends?feed=combined");
+      if (!response.ok) throw new Error("The public Pinterest inspiration feed is unavailable.");
+      return response.json() as Promise<LiveTrendResponse>;
+    },
+    staleTime: 24 * 60 * 60 * 1000,
+    refetchOnWindowFocus: false,
+  });
+  const liveSlides = (trendsQuery.data?.items ?? []).slice(0, 12).map((item) => ({
+    title: item.title,
+    category: item.source + " inspiration",
+    description: "A public Pinterest pin from the Afrotextile trend-watch feed. Open the original pin to review its source context.",
+    image: item.image,
+    alt: item.title,
+    shop: "/shop",
+    link: item.link,
+  }));
+  const slides = liveSlides.length > 0 ? liveSlides : fallbackSlides;
+  const activeSlide = slides[Math.min(activeIndex, slides.length - 1)];
 
   const goTo = (index: number) => {
     setActiveIndex((index + slides.length) % slides.length);
   };
 
   useEffect(() => {
-    if (paused) return;
+    if (activeIndex >= slides.length) setActiveIndex(0);
+  }, [activeIndex, slides.length]);
+
+  useEffect(() => {
+    if (paused || slides.length < 2) return;
     const timer = window.setInterval(() => {
       setActiveIndex((current) => (current + 1) % slides.length);
     }, 6500);
     return () => window.clearInterval(timer);
-  }, [paused]);
+  }, [paused, slides.length]);
 
   return (
     <section
@@ -145,15 +176,21 @@ export function NigerianFashionCarousel() {
               </Link>
             </div>
             <a
-              href={boardUrl}
+              href={"link" in activeSlide && activeSlide.link ? activeSlide.link : boardUrl}
               target="_blank"
               rel="noreferrer"
               className="mt-5 inline-flex items-center gap-2 text-xs text-muted-foreground underline decoration-primary/50 underline-offset-4 hover:text-primary"
             >
-              Explore the original Pinterest board <ExternalLink className="h-3 w-3" />
+              {"link" in activeSlide && activeSlide.link ? "View original Pinterest pin" : "Explore the original Pinterest board"} <ExternalLink className="h-3 w-3" />
             </a>
-            <p className="mt-2 text-[10px] leading-5 text-muted-foreground">
-              Editorial imagery is curated by Afrotextile. Pinterest opens separately for its original inspiration content.
+            <p className="mt-2 text-[10px] leading-5 text-muted-foreground" role="status">
+              {trendsQuery.isLoading
+                ? "Loading public Pinterest inspiration…"
+                : trendsQuery.isError
+                  ? "The live feed is unavailable. Showing Afrotextile-curated editorial fallback imagery."
+                  : liveSlides.length > 0
+                    ? "Public inspiration feed · refreshed " + new Date(trendsQuery.data!.lastRefreshed).toLocaleString()
+                    : "No public pins were returned. Showing Afrotextile-curated editorial fallback imagery."}
             </p>
           </div>
         </div>
