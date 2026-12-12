@@ -191,6 +191,15 @@ const TrendDeskPage = () => {
           </div>
         </section>
 
+        {decisionsQuery.isLoading ? (
+          <p role="status" className="mt-8 border border-border bg-card p-6 text-sm text-muted-foreground">Loading saved editorial decisions…</p>
+        ) : decisionsQuery.isError ? (
+          <div role="alert" className="mt-8 border border-destructive/30 bg-card p-6">
+            <p className="font-medium text-destructive">Editorial decisions could not be loaded.</p>
+            <p className="mt-2 text-sm text-muted-foreground">{decisionsQuery.error instanceof Error ? decisionsQuery.error.message : "Sign in with an administrator or Trend Desk editor account."}</p>
+            <Button type="button" variant="outline" className="mt-4" onClick={() => void decisionsQuery.refetch()}>Try again</Button>
+          </div>
+        ) : <>
         <section className="mt-8 flex flex-col gap-5 border-b border-border pb-5 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="text-xs font-sans uppercase tracking-[0.2em] text-primary">Review queue</p>
@@ -258,6 +267,7 @@ const TrendDeskPage = () => {
             <RotateCcw className="h-3.5 w-3.5" /> Reset review history
           </button>
         </footer>
+        </>}
       </div>
     </main>
   );
