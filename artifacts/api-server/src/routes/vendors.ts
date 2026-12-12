@@ -1,9 +1,10 @@
 import { Router, type IRouter, type Request } from "express";
-import { and, count, desc, eq, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { clerkClient, getAuth } from "@clerk/express";
 import {
   db,
   productsTable,
+  shopifyVendorProductsTable,
   vendorReviewerAccessHistoryTable,
   vendorStorefrontHistoryTable,
   vendorsTable,
@@ -698,8 +699,21 @@ router.get("/storefronts", async (req, res): Promise<void> => {
     .orderBy(desc(vendorsTable.createdAt))
     .limit(limit);
 
+  const mappedCounts = storefronts.length > 0
+    ? await db.select({
+        vendorId: shopifyVendorProductsTable.vendorId,
+        productCount: count(),
+      })
+      .from(shopifyVendorProductsTable)
+      .where(inArray(shopifyVendorProductsTable.vendorId, storefronts.map((storefront) => storefront.id)))
+      .groupBy(shopifyVendorProductsTable.vendorId)
+    : [];
+  const mappedProductCounts = new Map(mappedCounts.map((row) => [row.vendorId, Number(row.productCount)]));
   res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
-  res.json(storefronts);
+  res.json(storefronts.map((storefront) => ({
+    ...storefront,
+    productCount: Number(storefront.productCount) + (mappedProductCounts.get(storefront.id) ?? 0),
+  })));
 });
 
 router.get("/storefronts/:id", async (req, res): Promise<void> => {
