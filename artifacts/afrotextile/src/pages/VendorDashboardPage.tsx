@@ -1,13 +1,13 @@
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, Loader2, Store } from "lucide-react";
-import { useGetVendor } from "@workspace/api-client-react";
+import { getGetVendorQueryKey, useGetVendor } from "@workspace/api-client-react";
 import { Button } from "@/components/ui/button";
 import VendorProductManager from "@/components/VendorProductManager";
 import VendorOrderManager from "@/components/VendorOrderManager";
 
 export default function VendorDashboardPage() {
   const { id = "" } = useParams<{ id: string }>();
-  const vendorQuery = useGetVendor(id, { query: { enabled: Boolean(id) } });
+  const vendorQuery = useGetVendor(id, { query: { enabled: Boolean(id), queryKey: getGetVendorQueryKey(id) } });
   const vendor = vendorQuery.data;
 
   if (!id) {
