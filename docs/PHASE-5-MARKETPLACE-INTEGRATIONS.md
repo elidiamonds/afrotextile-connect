@@ -1,63 +1,81 @@
 # Phase 5 — Marketplace integrations and release notes
 
-This document describes the implementation on `phase-5-unified-marketplace-operations`. It is not a production deployment sign-off.
+This branch contains the code work for the current marketplace integration batch. It is **not** a production deployment sign-off.
 
-## Implemented in this branch
+## Implemented
 
-### Vendor operations
-- Vendor onboarding submits applications to the authenticated vendor API.
-- The vendor dashboard loads the persisted vendor record and only exposes product and order operations to approved vendors.
-- The dashboard includes both the existing internal-marketplace order manager and a separate live Shopify order panel.
-- Shopify orders are fetched server-side and filtered against the vendor-to-Shopify-product ownership mapping. A vendor does not receive unrelated products from another seller's order.
-- Fulfillment requests are revalidated server-side against vendor ownership, Shopify fulfillment-order IDs, remaining quantities, open fulfillment-order status, and paid order status before calling Shopify.
+### Vendor onboarding and operations
+- Vendor onboarding writes applications through the existing authenticated vendor API and shows the persisted application reference and status.
+- The dashboard loads the authenticated vendor record and gates product/order management on approval.
+- Shopify product management remains on the existing Shopify Admin connector.
+- The dashboard now has a Shopify order panel. It reads the latest 50 orders and includes only line items belonging to the vendor's Shopify product mappings.
+- Fulfillment requests are checked server-side for vendor ownership, order payment status, fulfillment-order state, Shopify line ownership, duplicate line IDs, and remaining quantity.
+- Read-only reviewers can inspect permitted orders but cannot trigger fulfillment.
 
-### Web and mobile commerce
-- The web homepage, web shop, mobile shop, and mobile product-detail screen use the Shopify Storefront catalogue.
-- Mobile cart totals are calculated from the selected Shopify variant price.
-- Mobile checkout creates a Shopify Storefront cart and opens the hosted Shopify checkout. The mobile app no longer displays a false order-success message before payment.
-- Mobile product and catalogue requests use the API origin configured through `EXPO_PUBLIC_API_BASE_URL`. Set it to the API origin (scheme and host only, no trailing slash) in the native build environment. The web build uses same-origin API requests.
+### Public storefront and homepage
+- The homepage featured-vendor section now loads approved vendors from the database rather than sample vendor cards.
+- Public vendor pages combine existing internal products with that vendor's mapped Shopify products. Only active products published to the connected Shopify app are included from Shopify.
+- Vendor catalogue counts include the legacy product records and Shopify product mappings. This is a listing count, not a live count of available-to-sell units.
+- Homepage product shelves and mobile shop/product detail screens use the Shopify Storefront catalogue.
+- Unverified sample metrics, testimonials, and claims about guaranteed global shipping/payment handling were removed from the homepage.
 
-### Newsletter
-- The homepage captures an explicit consent choice and persists normalized email addresses in `newsletter_subscriptions` with `pending` status. The interest list does not claim to send or subscribe users to email campaigns until a delivery provider and unsubscribe process are configured.
-- Invalid addresses are rejected; repeated signups update the existing subscription; the endpoint has a basic per-process IP rate limit.
-- This is a subscription database, not an email campaign system. No welcome email, confirmation email, unsubscribe link delivery, or marketing campaign is sent until an email provider and its credentials are configured.
+### Mobile catalogue and checkout
+- Mobile browse, product details, selected-variant pricing, imagery, and cart totals are connected to the Shopify Storefront API.
+- The mobile cart creates a Shopify cart and opens Shopify's hosted HTTPS checkout. It no longer shows a false “order placed” success message.
+- Native app builds must set `EXPO_PUBLIC_API_BASE_URL` to the deployed API origin. The web client uses same-origin API routes.
+- Mobile shopping is guest checkout for now. Clerk native sign-in, cross-device account state, and server-synced cart/wishlist are not implemented.
+
+### Newsletter interest list
+- The homepage records an email address only after the visitor explicitly consents.
+- Email addresses are normalized, validated, and stored in `newsletter_subscriptions` with `pending` status. Repeated submissions update the existing record.
+- The endpoint has a basic in-process IP rate limit.
+- This is an early-access interest list, **not an active email subscription or campaign service**. No email, confirmation, campaign, unsubscribe message, bounce processing, or suppression-list sync is delivered.
 
 ### Trend Desk
-- Editorial decisions for the current curated signal IDs are stored centrally in `trend_desk_decisions`.
-- Only administrators or users with `publicMetadata.trendEditor = true` / `publicMetadata.role = "trend_editor"` can view and change those decisions.
-- The Pinterest inspiration carousel calls the production API route `GET /api/trends`. The API reads public Pinterest RSS feeds, caches them for 24 hours, and returns a fallback-friendly response. The carousel retains Afrotextile-curated editorial imagery when external feeds are empty or unavailable.
-- The Pinterest source is a public RSS feed, not an official Pinterest API integration. Feed availability, completeness, image URLs, and refresh timing are controlled by Pinterest and may change without notice. Editorial review remains necessary.
+- Editorial decisions are stored centrally in `trend_desk_decisions` rather than browser local storage.
+- Only administrators or users with `publicMetadata.trendEditor = true` or `publicMetadata.role = "trend_editor"` can view and modify editorial decisions.
+- The production API exposes the public Pinterest RSS-based inspiration feed at `GET /api/trends`; results are cached and the last good feed is retained if a refresh returns no usable items.
+- The carousel retains Afrotextile-curated editorial fallback imagery when public pins are unavailable.
+- Pinterest RSS is an unofficial external source, not an official Pinterest API integration. Availability, content, image URLs, and feed format can change without notice.
 
-## Required environment and service setup
+## Database changes
 
-1. Back up the target database and apply the two new tables using the repository's Drizzle push command in the intended environment:
+Two new tables are added:
+- `newsletter_subscriptions`
+- `trend_desk_decisions`
 
-   `pnpm --filter @workspace/db push`
+Before applying changes, back up the target database, confirm the environment and connection string, and inspect the planned schema changes. The repository command is:
 
-   Run this only after confirming the active database connection and schema. Do not use `push-force` as a shortcut. The new tables are `newsletter_subscriptions` and `trend_desk_decisions`.
+```bash
+pnpm --filter @workspace/db push
+```
 
-2. Set `EXPO_PUBLIC_API_BASE_URL` for each native Expo build to the deployed API origin. Rebuild the native app after changing it; this is a public URL setting, not a secret.
+Do not run a force push against a production database. The migration has **not** been applied to production by this branch.
 
-3. Ensure the connected Shopify Admin app has the required order-read and fulfillment-write permissions, in addition to product, inventory, publication, and product-listing permissions used by vendor catalogue management and the public storefront product lookup. Reconnect/re-authorize the Shopify connector after changing scopes. The vendor order list requests the 50 most recent orders and includes only mapped products. Historical order access beyond Shopify's normal order-access window may require additional Shopify approval.
+## External configuration still required
 
-4. Configure Clerk in the web/API environment. Assign Trend Desk access only to trusted staff using the metadata values documented above.
+1. **Shopify:** authorize the connected Admin app for the order, fulfillment, product, inventory, publication, and product-listing operations used by the new routes. Reconnect the connector after changing scopes. Complete a staging smoke test for product visibility, vendor-specific order isolation, and fulfillment.
+2. **Mobile:** set `EXPO_PUBLIC_API_BASE_URL` in each native build environment and rebuild. Test the native app on physical devices and verify hosted checkout from both Android and iOS.
+3. **Trend Desk:** assign Trend Desk metadata only to approved editors; confirm Clerk configuration in the deployed API.
+4. **Email:** select and configure a delivery provider before turning the waitlist into an email subscription service. Add double opt-in, unsubscribe handling, suppression and bounce processing before sending campaigns.
+5. **Pinterest:** an officially supported Pinterest API/partner integration requires the corresponding app access, credentials, and approvals. The current RSS route is best-effort only.
+6. **Deployment:** apply and verify database changes in staging, provision secrets, configure monitoring and backups, and then deploy via the project's release process.
 
-5. Configure an email delivery provider before advertising newsletter confirmation or campaign delivery. The current endpoint only records consent and the subscription address.
+## Remaining work not safely completed in this branch
 
-6. Verify the production API can reach the public Pinterest RSS endpoints. A Pinterest feed failure should leave the editorial fallback visible; it must not block the rest of the site.
+- **Shopify webhook mirror / unified order reporting:** Shopify orders appear in the vendor dashboard through live Admin API reads, but are not mirrored into the legacy `orders` and `order_items` tables. Those tables require an internal authenticated customer and a foreign key to the legacy product table, which Shopify guest checkout orders do not reliably provide. A proper mirror needs a separate Shopify order schema, idempotent webhook ingestion, raw-body HMAC verification, a webhook secret, and registered webhook subscriptions. These require the Shopify app configuration and public callback URL; they must not be approximated by writing Shopify IDs into legacy columns.
+- **Mobile account synchronization:** native Clerk sign-in and cross-device cart/wishlist sync require selecting/configuring the Expo auth SDK and deep-link settings.
+- **Email delivery:** provider credentials and operational unsubscribe/consent workflows are not present.
+- **Official Pinterest API:** partner credentials/approval are not present.
+- **Live end-to-end verification and production release:** require a configured staging database, Shopify connector scopes, Clerk accounts, native builds, and deployment access.
 
-## Known work still requiring service configuration or further implementation
+## Verification and release rule
 
-- Shopify order retrieval/fulfillment is a live Admin API read/write path. It is not an inbound Shopify webhook mirror into the internal `orders` tables. Internal marketplace orders and Shopify Storefront orders remain separate sources of truth.
-- Shopify-managed vendor products are displayed on public vendor pages; vendor listing counts include Shopify product mappings and legacy published marketplace products. Vendor storefront product results are cached briefly and the last good result is served during transient Shopify outages.
-- Newsletter double opt-in, unsubscribe link delivery, email campaigns, bounce handling, and suppression-list synchronization require an email provider.
-- Pinterest RSS is an unofficial external feed. An officially supported Pinterest API/partner integration would require the appropriate app access, credentials, and review.
-- End-to-end testing against a connected Shopify store, Clerk accounts, a configured database, and actual mobile builds is still required. CI typecheck/build/test results must be green before merge.
-- Production deployment, DNS, Shopify scope authorization, database migration, secret provisioning, monitoring, backup/restore verification, and app-store publishing are not performed by this branch.
+The current GitHub Actions workflow on this branch has passed:
+- shared-library typechecking;
+- web, mobile, and API typechecking;
+- API unit and database integration tests;
+- marketplace web build;
+- API server build.
 
-- Shopify Storefront orders and legacy internal marketplace orders remain separate sources of truth. There is not yet an inbound Shopify webhook mirror into the internal `orders` and `order_items` tables, so unified reporting/reconciliation still requires a webhook or reconciliation job.
-- The mobile app currently supports guest Storefront shopping and hosted checkout. Clerk mobile sign-in, cross-device account state, and server-synced wishlist/cart are not implemented because the Expo Clerk SDK and native redirect configuration are not installed/configured in this repository.
-
-## Release rule
-
-Do not merge or deploy this branch solely because the code changes are committed. Require successful CI, a staging database migration, a connected-Shopify smoke test (vendor ownership and fulfillment included), an authenticated Trend Desk test, and web plus native mobile checkout verification first.
+That CI result does not prove that connected Shopify, Clerk, Pinterest, email, or production database services are configured correctly. Before merge or deployment, require the staging database migration, live Shopify smoke tests (including vendor isolation and fulfillment), authenticated Trend Desk tests, and web plus native mobile checkout verification.
