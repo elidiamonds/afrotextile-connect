@@ -415,4 +415,277 @@ router.put("/shopify/vendor-products/:id", async (req, res): Promise<void> => {
     res.json({ productId: product.id, product: await loadProduct(product.id, locationId) });
   } catch (error) { respondError(req, res, error); }
 });
+
+type ShopifyOrderNode = {
+  id: string;
+  name: string;
+  createdAt: string;
+  displayFinancialStatus: string | null;
+  displayFulfillmentStatus: string | null;
+  totalPriceSet: { shopMoney: { amount: string; currencyCode: string } };
+  shippingAddress: {
+    name: string | null; address1: string | null; address2: string | null;
+    city: string | null; province: string | null; zip: string | null; country: string | null;
+  } | null;
+  lineItems: { nodes: Array<{
+    id: string; title: string; sku: string | null; quantity: number;
+    currentQuantity: number; fulfillmentStatus: string | null;
+    variant: { title: string } | null;
+    product: { id: string } | null;
+    discountedUnitPriceSet: { shopMoney: { amount: string; currencyCode: string } };
+  }> };
+  fulfillmentOrders: { nodes: Array<{
+    id: string; status: string;
+    lineItems: { nodes: Array<{
+      id: string; remainingQuantity: number;
+      lineItem: { id: string; product: { id: string } | null };
+    }> };
+  }> };
+};
+
+const SHOPIFY_VENDOR_ORDERS_QUERY = `
+  query AfrotextileVendorOrders($first: Int!) {
+    orders(first: $first, sortKey: CREATED_AT, reverse: true) {
+      nodes {
+        id name createdAt displayFinancialStatus displayFulfillmentStatus
+        totalPriceSet { shopMoney { amount currencyCode } }
+        shippingAddress { name address1 address2 city province zip country }
+        lineItems(first: 100) {
+          nodes {
+            id title sku quantity currentQuantity fulfillmentStatus
+            variant { title }
+            product { id }
+            discountedUnitPriceSet { shopMoney { amount currencyCode } }
+          }
+        }
+        fulfillmentOrders(first: 20) {
+          nodes {
+            id status
+            lineItems(first: 100) {
+              nodes {
+                id remainingQuantity
+                lineItem { id product { id } }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+`;
+
+router.get("/shopify/vendors/:vendorId/orders", async (req, res): Promise<void> => {
+  try {
+    const permission = await access(req, req.params.vendorId, true);
+    if (permission.error) {
+      res.status(permission.error).json({ error: permission.message });
+      return;
+    }
+    const mappings = await db.select().from(shopifyVendorProductsTable)
+      .where(eq(shopifyVendorProductsTable.vendorId, permission.vendor.id));
+    if (mappings.length === 0) {
+      res.setHeader("Cache-Control", "no-store");
+      res.json([]);
+      return;
+    }
+
+    const ownedProductIds = new Set(mappings.map((mapping) => mapping.productId));
+    const result = await admin<{ orders: { nodes: ShopifyOrderNode[] } }>(
+      SHOPIFY_VENDOR_ORDERS_QUERY, { first: 50 },
+    );
+
+    const vendorOrders = result.orders.nodes.flatMap((order) => {
+      const fulfillmentLines = order.fulfillmentOrders.nodes.flatMap((fulfillmentOrder) =>
+        fulfillmentOrder.lineItems.nodes.map((line) => ({
+          ...line,
+          fulfillmentOrderId: fulfillmentOrder.id,
+          fulfillmentOrderStatus: fulfillmentOrder.status,
+        })),
+      );
+      const lines = order.lineItems.nodes.flatMap((line) => {
+        const productId = line.product?.id;
+        if (!productId || !ownedProductIds.has(productId)) return [];
+        const fulfillment = fulfillmentLines.find((candidate) =>
+          candidate.lineItem.id === line.id && candidate.lineItem.product?.id === productId,
+        );
+        const unitPrice = Number(line.discountedUnitPriceSet.shopMoney.amount);
+        return [{
+          id: line.id,
+          title: line.title,
+          sku: line.sku,
+          variant: line.variant?.title ?? null,
+          quantity: line.quantity,
+          currentQuantity: line.currentQuantity,
+          fulfillmentStatus: line.fulfillmentStatus,
+          unitPrice,
+          currencyCode: line.discountedUnitPriceSet.shopMoney.currencyCode,
+          fulfillmentOrderId: fulfillment?.fulfillmentOrderId ?? null,
+          fulfillmentOrderLineItemId: fulfillment?.id ?? null,
+          remainingQuantity: fulfillment?.remainingQuantity ?? 0,
+        }];
+      });
+      if (lines.length === 0) return [];
+      const vendorSubtotal = lines.reduce((sum, line) =>
+        sum + line.unitPrice * line.currentQuantity, 0,
+      );
+      return [{
+        id: order.id,
+        name: order.name,
+        createdAt: order.createdAt,
+        financialStatus: order.displayFinancialStatus,
+        fulfillmentStatus: order.displayFulfillmentStatus,
+        currencyCode: lines[0].currencyCode,
+        vendorSubtotal: Number(vendorSubtotal.toFixed(2)),
+        shippingAddress: order.shippingAddress,
+        items: lines,
+      }];
+    });
+
+    res.setHeader("Cache-Control", "no-store");
+    res.json(vendorOrders);
+  } catch (error) {
+    respondError(req, res, error);
+  }
+});
+
+router.post("/shopify/vendors/:vendorId/orders/:orderId/fulfill", async (req, res): Promise<void> => {
+  try {
+    const permission = await access(req, req.params.vendorId);
+    if (permission.error) {
+      res.status(permission.error).json({ error: permission.message });
+      return;
+    }
+    const orderId = req.params.orderId;
+    if (!/^gid:\/\/shopify\/Order\/\d+$/.test(orderId)) {
+      res.status(400).json({ error: "A valid Shopify order ID is required." });
+      return;
+    }
+
+    const requested = req.body?.items;
+    if (!Array.isArray(requested) || requested.length < 1 || requested.length > 100) {
+      res.status(400).json({ error: "Select between 1 and 100 order items to fulfill." });
+      return;
+    }
+    const uniqueIds = new Set<string>();
+    for (const item of requested) {
+      if (!item || typeof item !== "object" ||
+          typeof item.fulfillmentOrderLineItemId !== "string" ||
+          !/^gid:\/\/shopify\/FulfillmentOrderLineItem\/\d+$/.test(item.fulfillmentOrderLineItemId) ||
+          !Number.isInteger(item.quantity) || item.quantity < 1 ||
+          uniqueIds.has(item.fulfillmentOrderLineItemId)) {
+        res.status(400).json({ error: "Each fulfillment item must have a unique Shopify fulfillment line ID and a positive whole-number quantity." });
+        return;
+      }
+      uniqueIds.add(item.fulfillmentOrderLineItemId);
+    }
+
+    const mappings = await db.select().from(shopifyVendorProductsTable)
+      .where(eq(shopifyVendorProductsTable.vendorId, permission.vendor.id));
+    const ownedProductIds = new Set(mappings.map((mapping) => mapping.productId));
+    const orderResult = await admin<{
+      order: {
+        id: string;
+        fulfillmentOrders: { nodes: Array<{
+          id: string;
+          status: string;
+          lineItems: { nodes: Array<{
+            id: string; remainingQuantity: number;
+            lineItem: { product: { id: string } | null };
+          }> };
+        }> };
+      } | null;
+    }>(`
+      query AfrotextileFulfillmentOrder($id: ID!) {
+        order(id: $id) {
+          id
+          fulfillmentOrders(first: 50) {
+            nodes {
+              id status
+              lineItems(first: 100) {
+                nodes { id remainingQuantity lineItem { product { id } } }
+              }
+            }
+          }
+        }
+      }
+    `, { id: orderId });
+
+    if (!orderResult.order) {
+      res.status(404).json({ error: "Shopify order not found." });
+      return;
+    }
+
+    const fulfillmentGroups: Array<{
+      fulfillmentOrderId: string;
+      fulfillmentOrderLineItems: Array<{ id: string; quantity: number }>;
+    }> = [];
+    for (const item of requested as Array<{ fulfillmentOrderLineItemId: string; quantity: number }>) {
+      let match: { fulfillmentOrderId: string; lineItemId: string; remainingQuantity: number } | null = null;
+      for (const fulfillmentOrder of orderResult.order.fulfillmentOrders.nodes) {
+        const candidate = fulfillmentOrder.lineItems.nodes.find((line) =>
+          line.id === item.fulfillmentOrderLineItemId &&
+          Boolean(line.lineItem.product?.id && ownedProductIds.has(line.lineItem.product.id)),
+        );
+        if (candidate) {
+          match = {
+            fulfillmentOrderId: fulfillmentOrder.id,
+            lineItemId: candidate.id,
+            remainingQuantity: candidate.remainingQuantity,
+          };
+          break;
+        }
+      }
+      if (!match) {
+        res.status(403).json({ error: "One or more selected items do not belong to this vendor or order." });
+        return;
+      }
+      if (item.quantity > match.remainingQuantity) {
+        res.status(409).json({ error: "Requested fulfillment quantity exceeds the remaining quantity. Refresh the order and try again." });
+        return;
+      }
+      let group = fulfillmentGroups.find((entry) => entry.fulfillmentOrderId === match!.fulfillmentOrderId);
+      if (!group) {
+        group = { fulfillmentOrderId: match.fulfillmentOrderId, fulfillmentOrderLineItems: [] };
+        fulfillmentGroups.push(group);
+      }
+      group.fulfillmentOrderLineItems.push({ id: match.lineItemId, quantity: item.quantity });
+    }
+
+    const tracking = req.body?.trackingInfo;
+    const trackingInfo = tracking && typeof tracking === "object"
+      ? {
+          ...(typeof tracking.company === "string" && tracking.company.trim()
+            ? { company: tracking.company.trim().slice(0, 100) } : {}),
+          ...(typeof tracking.number === "string" && tracking.number.trim()
+            ? { number: tracking.number.trim().slice(0, 100) } : {}),
+          ...(typeof tracking.url === "string" && /^https:\/\//i.test(tracking.url)
+            ? { url: tracking.url } : {}),
+        }
+      : undefined;
+    const result = await admin<{
+      fulfillmentCreate: {
+        fulfillment: { id: string; status: string; trackingInfo: Array<{ company: string | null; number: string | null; url: string | null }> } | null;
+      };
+    }>(`
+      mutation AfrotextileCreateFulfillment($fulfillment: FulfillmentInput!, $message: String) {
+        fulfillmentCreate(fulfillment: $fulfillment, message: $message) {
+          fulfillment { id status trackingInfo { company number url } }
+          userErrors { field message }
+        }
+      }
+    `, {
+      fulfillment: {
+        notifyCustomer: req.body?.notifyCustomer === true,
+        ...(trackingInfo ? { trackingInfo } : {}),
+        lineItemsByFulfillmentOrder: fulfillmentGroups,
+      },
+      message: "Fulfilled by the Afrotextile vendor.",
+    });
+
+    res.status(201).json(result.fulfillmentCreate.fulfillment);
+  } catch (error) {
+    respondError(req, res, error);
+  }
+});
+
 export default router;
