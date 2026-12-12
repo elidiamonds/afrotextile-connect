@@ -585,6 +585,7 @@ router.post("/shopify/vendors/:vendorId/orders/:orderId/fulfill", async (req, re
     const orderResult = await admin<{
       order: {
         id: string;
+        displayFinancialStatus: string | null;
         fulfillmentOrders: { nodes: Array<{
           id: string;
           status: string;
@@ -598,6 +599,7 @@ router.post("/shopify/vendors/:vendorId/orders/:orderId/fulfill", async (req, re
       query AfrotextileFulfillmentOrder($id: ID!) {
         order(id: $id) {
           id
+          displayFinancialStatus
           fulfillmentOrders(first: 50) {
             nodes {
               id status
@@ -614,6 +616,10 @@ router.post("/shopify/vendors/:vendorId/orders/:orderId/fulfill", async (req, re
       res.status(404).json({ error: "Shopify order not found." });
       return;
     }
+    if (orderResult.order.displayFinancialStatus !== "PAID") {
+      res.status(409).json({ error: "Only fully paid Shopify orders can be fulfilled." });
+      return;
+    }
 
     const fulfillmentGroups: Array<{
       fulfillmentOrderId: string;
@@ -622,6 +628,7 @@ router.post("/shopify/vendors/:vendorId/orders/:orderId/fulfill", async (req, re
     for (const item of requested as Array<{ fulfillmentOrderLineItemId: string; quantity: number }>) {
       let match: { fulfillmentOrderId: string; lineItemId: string; remainingQuantity: number } | null = null;
       for (const fulfillmentOrder of orderResult.order.fulfillmentOrders.nodes) {
+        if (fulfillmentOrder.status !== "OPEN" && fulfillmentOrder.status !== "IN_PROGRESS") continue;
         const candidate = fulfillmentOrder.lineItems.nodes.find((line) =>
           line.id === item.fulfillmentOrderLineItemId &&
           Boolean(line.lineItem.product?.id && ownedProductIds.has(line.lineItem.product.id)),
