@@ -1,17 +1,41 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowRight, Search, Star, ShieldCheck, Truck, Globe, BadgeCheck, Quote, Sparkles } from "lucide-react";
+import { ArrowRight, Search, ShieldCheck, Truck, Globe, BadgeCheck, Quote, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import ProductCard from "@/components/ProductCard";
-import { vendors, testimonials } from "@/data/mock";
+import { testimonials } from "@/data/mock";
 import { getShopifyProducts, mapShopifyProduct } from "@/lib/shopify-commerce";
 import heroMain from "@/assets/editorial-hero.jpg";
 import editorialRunway from "@/assets/editorial-runway.jpg";
 import editorialAccessories from "@/assets/editorial-accessories.jpg";
 import editorialLookbook from "@/assets/editorial-lookbook.jpg";
 
+type FeaturedVendor = {
+  id: string;
+  name: string;
+  logoUrl: string | null;
+  description: string;
+  location: string;
+  category: string;
+  productCount: number;
+};
+
 const HomePage = () => {
+  const vendorsQuery = useQuery({
+    queryKey: ["approved-storefronts-home"],
+    queryFn: async () => {
+      const response = await fetch("/api/storefronts?limit=6");
+      const payload = await response.json() as FeaturedVendor[] | { error?: string };
+      if (!response.ok) {
+        const message = !Array.isArray(payload) && payload.error ? payload.error : "Approved storefronts could not be loaded.";
+        throw new Error(message);
+      }
+      return payload as FeaturedVendor[];
+    },
+    staleTime: 60_000,
+  });
+  const vendors = vendorsQuery.data ?? [];
   const productsQuery = useQuery({
     queryKey: ["shopify-home-products"],
     queryFn: async () => {
@@ -233,29 +257,37 @@ const HomePage = () => {
             </p>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {vendors.slice(0, 6).map((v) => (
-              <Link to={`/store/${v.id}`} key={v.id} className="group bg-card rounded-sm border border-border hover:border-primary/50 transition-all overflow-hidden">
+            {vendorsQuery.isLoading ? (
+              <p className="col-span-full py-10 text-center text-sm text-muted-foreground">Loading approved storefronts…</p>
+            ) : vendorsQuery.isError ? (
+              <div className="col-span-full py-10 text-center">
+                <p className="text-sm text-muted-foreground">Featured storefronts are temporarily unavailable.</p>
+                <Button variant="outline" className="mt-3" onClick={() => void vendorsQuery.refetch()}>Try again</Button>
+              </div>
+            ) : vendors.length > 0 ? vendors.map((v) => (
+              <Link to={"/store/" + v.id} key={v.id} className="group overflow-hidden rounded-sm border border-border bg-card transition-all hover:border-primary/50">
                 <div className="aspect-[5/3] overflow-hidden bg-muted">
-                  <img src={v.logo} alt={v.name} loading="lazy" width={800} height={1000} className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
+                  {v.logoUrl ? (
+                    <img src={v.logoUrl} alt={v.name + " storefront"} loading="lazy" width={800} height={1000} className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105" />
+                  ) : (
+                    <div className="flex h-full items-center justify-center font-serif text-3xl text-primary">{v.name.slice(0, 1)}</div>
+                  )}
                 </div>
                 <div className="p-5">
-                  <div className="flex items-center justify-between mb-2">
-                    <div className="flex items-center gap-2">
-                      <h3 className="font-serif text-lg font-semibold text-foreground group-hover:text-primary transition-colors">{v.name}</h3>
-                      <BadgeCheck className="w-4 h-4 text-primary" />
-                    </div>
-                    <span className="flex items-center gap-1 text-xs text-muted-foreground font-sans">
-                      <Star className="w-3 h-3 fill-primary text-primary" />{v.rating}
-                    </span>
+                  <div className="mb-2 flex items-center gap-2">
+                    <h3 className="font-serif text-lg font-semibold text-foreground transition-colors group-hover:text-primary">{v.name}</h3>
+                    <BadgeCheck className="h-4 w-4 shrink-0 text-primary" />
                   </div>
-                  <p className="text-xs text-muted-foreground font-sans uppercase tracking-wider mb-3">{v.location}</p>
-                  <p className="text-sm text-muted-foreground font-sans leading-relaxed line-clamp-2 mb-3">{v.description}</p>
-                  <span className="text-xs text-primary font-sans uppercase tracking-wider inline-flex items-center gap-1">
-                    Visit Store <ArrowRight className="w-3 h-3" />
+                  <p className="mb-3 text-xs font-sans uppercase tracking-wider text-muted-foreground">{v.location} · {v.category}</p>
+                  <p className="mb-3 line-clamp-2 text-sm font-sans leading-relaxed text-muted-foreground">{v.description}</p>
+                  <span className="inline-flex items-center gap-1 text-xs font-sans uppercase tracking-wider text-primary">
+                    {v.productCount} published products <ArrowRight className="h-3 w-3" />
                   </span>
                 </div>
               </Link>
-            ))}
+            )) : (
+              <p className="col-span-full py-10 text-center text-sm text-muted-foreground">Approved designers and merchants will appear here when their storefronts are ready.</p>
+            )}
           </div>
         </div>
       </section>
