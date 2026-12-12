@@ -21,6 +21,7 @@ type ShopifyVendorOrderItem = {
 
 type ShopifyVendorOrder = {
   id: string;
+  canFulfill: boolean;
   name: string;
   createdAt: string;
   financialStatus: string | null;
@@ -163,7 +164,7 @@ export default function ShopifyVendorOrderManager({ vendorId }: { vendorId: stri
                   </div>
                 ))}
               </div>
-              {fulfillable.length > 0 && order.financialStatus === "PAID" && (
+              {fulfillable.length > 0 && order.financialStatus === "PAID" && order.canFulfill && (
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
                   <p className="text-xs text-muted-foreground">{fulfillable.reduce((sum, item) => sum + item.remainingQuantity, 0)} unit(s) ready for fulfillment.</p>
                   <Button
