@@ -70,7 +70,7 @@ const HomePage = () => {
       });
       const result = await response.json() as { message?: string; error?: string };
       if (!response.ok) throw new Error(result.error || "Your subscription could not be saved.");
-      setNewsletterMessage(result.message || "Your email has been saved for Afrotextile updates.");
+      setNewsletterMessage(result.message || "Your email and consent preference have been recorded. Email delivery is not active yet.");
       setEmail("");
       setNewsletterConsent(false);
     } catch (error) {
@@ -371,11 +371,12 @@ const HomePage = () => {
 
       <section className="py-20 md:py-24 bg-card">
         <div className="container mx-auto px-4 text-center max-w-2xl">
-          <span className="font-sans text-xs uppercase tracking-[0.3em] text-primary">Stay Connected</span>
-          <h2 className="text-3xl md:text-4xl font-serif font-bold text-foreground mt-3 mb-4">Join the Movement</h2>
-          <p className="text-muted-foreground font-sans mb-8">
+          <span className="font-sans text-xs uppercase tracking-[0.3em] text-primary">Launch updates</span>
+          <h2 className="text-3xl md:text-4xl font-serif font-bold text-foreground mt-3 mb-4">Stay Connected to Afrotextile</h2>
+          <p className="text-muted-foreground font-sans mb-4">
             Register your interest in future collection launches and vendor updates.
           </p>
+          <p className="mb-8 text-xs text-muted-foreground">This is an early-access interest list. Email delivery and campaign subscriptions are not active yet.</p>
           <form onSubmit={handleNewsletterSubmit} className="flex flex-col gap-3 max-w-md mx-auto">
             <input
               type="email"
