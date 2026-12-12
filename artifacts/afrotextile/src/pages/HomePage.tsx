@@ -1,10 +1,9 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowRight, Search, ShieldCheck, Truck, Globe, BadgeCheck, Quote, Sparkles } from "lucide-react";
+import { ArrowRight, Search, ShieldCheck, Truck, Globe, BadgeCheck, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import ProductCard from "@/components/ProductCard";
-import { testimonials } from "@/data/mock";
 import { getShopifyProducts, mapShopifyProduct } from "@/lib/shopify-commerce";
 import heroMain from "@/assets/editorial-hero.jpg";
 import editorialRunway from "@/assets/editorial-runway.jpg";
@@ -326,23 +325,29 @@ const HomePage = () => {
         </div>
       </section>
 
-      <section className="py-20 md:py-24 bg-card bg-pattern-african">
+      <section className="bg-card bg-pattern-african py-20 md:py-24">
         <div className="container mx-auto px-4">
-          <div className="text-center mb-12 space-y-3">
-            <span className="font-sans text-xs uppercase tracking-[0.3em] text-primary">Voices from the Marketplace</span>
-            <h2 className="text-3xl md:text-5xl font-serif font-bold text-foreground">Success Stories</h2>
+          <div className="mb-12 space-y-3 text-center">
+            <span className="font-sans text-xs uppercase tracking-[0.3em] text-primary">The Afrotextile approach</span>
+            <h2 className="font-serif text-3xl font-bold text-foreground md:text-5xl">A marketplace built around African fashion</h2>
+            <p className="mx-auto max-w-2xl text-sm leading-7 text-muted-foreground">Discover independent designers, explore fabrics and collections, and complete purchases through a connected commerce experience.</p>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {testimonials.map((t, i) => (
-              <div key={i} className="bg-background border border-border rounded-sm p-8 space-y-4">
-                <Quote className="w-8 h-8 text-primary opacity-50" />
-                <p className="text-foreground font-serif italic text-lg leading-relaxed">"{t.quote}"</p>
-                <div className="pt-4 border-t border-border">
-                  <p className="text-sm font-sans font-semibold text-foreground">{t.author}</p>
-                  <p className="text-xs text-muted-foreground font-sans">{t.role} · {t.location}</p>
-                </div>
-              </div>
-            ))}
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+            <article className="space-y-4 border border-border bg-background p-8">
+              <Sparkles className="h-8 w-8 text-primary" />
+              <h3 className="font-serif text-xl font-semibold text-foreground">Discover African design</h3>
+              <p className="text-sm leading-7 text-muted-foreground">Browse contemporary fashion, heritage textiles and independent creative businesses across the continent.</p>
+            </article>
+            <article className="space-y-4 border border-border bg-background p-8">
+              <ShieldCheck className="h-8 w-8 text-primary" />
+              <h3 className="font-serif text-xl font-semibold text-foreground">Vendor-led storefronts</h3>
+              <p className="text-sm leading-7 text-muted-foreground">Explore individual vendor collections, product details and availability from each approved storefront.</p>
+            </article>
+            <article className="space-y-4 border border-border bg-background p-8">
+              <Globe className="h-8 w-8 text-primary" />
+              <h3 className="font-serif text-xl font-semibold text-foreground">Connected checkout</h3>
+              <p className="text-sm leading-7 text-muted-foreground">Shop through a hosted Shopify checkout, with order and fulfilment workflows connected to vendor operations.</p>
+            </article>
           </div>
         </div>
       </section>
