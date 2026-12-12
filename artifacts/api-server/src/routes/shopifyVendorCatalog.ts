@@ -695,4 +695,141 @@ router.post("/shopify/vendors/:vendorId/orders/:orderId/fulfill", async (req, re
   }
 });
 
+
+type PublicShopifyVariant = {
+  id: string;
+  title: string;
+  price: string;
+  compareAtPrice: string | null;
+  inventoryQuantity: number;
+  availableForSale: boolean;
+  selectedOptions: Array<{ name: string; value: string }>;
+  image: { url: string; altText: string | null } | null;
+};
+type PublicShopifyProduct = {
+  id: string;
+  handle: string;
+  title: string;
+  description: string;
+  productType: string;
+  tags: string[];
+  status: string;
+  publishedOnCurrentPublication: boolean;
+  createdAt: string;
+  featuredImage: { url: string; altText: string | null } | null;
+  images: { nodes: Array<{ url: string; altText: string | null }> };
+  variants: { nodes: PublicShopifyVariant[] };
+};
+const publicStorefrontCache = new Map<string, { expiresAt: number; products: unknown[] }>();
+
+router.get("/shopify/storefronts/:vendorId/products", async (req, res): Promise<void> => {
+  try {
+    const vendorId = String(req.params.vendorId ?? "");
+    const [vendor] = await db.select({
+      id: vendorsTable.id,
+      businessName: vendorsTable.businessName,
+      location: vendorsTable.location,
+      status: vendorsTable.status,
+    }).from(vendorsTable).where(eq(vendorsTable.id, vendorId));
+    if (!vendor || vendor.status !== "approved") {
+      res.status(404).json({ error: "Approved storefront not found." });
+      return;
+    }
+
+    const cached = publicStorefrontCache.get(vendorId);
+    if (cached && cached.expiresAt > Date.now()) {
+      res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
+      res.json(cached.products);
+      return;
+    }
+
+    const mappings = await db.select({ productId: shopifyVendorProductsTable.productId })
+      .from(shopifyVendorProductsTable)
+      .where(eq(shopifyVendorProductsTable.vendorId, vendorId));
+    if (mappings.length === 0) {
+      publicStorefrontCache.set(vendorId, { expiresAt: Date.now() + 60_000, products: [] });
+      res.setHeader("Cache-Control", "public, max-age=60");
+      res.json([]);
+      return;
+    }
+
+    const ids = mappings.slice(0, 100).map((mapping) => mapping.productId);
+    const result = await admin<{ nodes: Array<PublicShopifyProduct | null> }>(`
+      query AfrotextilePublicVendorProducts($ids: [ID!]!) {
+        nodes(ids: $ids) {
+          ... on Product {
+            id handle title description productType tags status
+            publishedOnCurrentPublication createdAt
+            featuredImage { url altText }
+            images(first: 20) { nodes { url altText } }
+            variants(first: 100) {
+              nodes {
+                id title price compareAtPrice inventoryQuantity availableForSale
+                selectedOptions { name value }
+                image { url altText }
+              }
+            }
+          }
+        }
+      }
+    `, { ids });
+
+    const products = result.nodes.flatMap((product) => {
+      if (!product || product.status !== "ACTIVE" || !product.publishedOnCurrentPublication) return [];
+      const variants = product.variants.nodes.map((variant) => ({
+        id: variant.id,
+        title: variant.title,
+        price: Number(variant.price),
+        ...(variant.compareAtPrice && Number(variant.compareAtPrice) > Number(variant.price)
+          ? { originalPrice: Number(variant.compareAtPrice) } : {}),
+        currencyCode: "USD",
+        availableForSale: variant.availableForSale,
+        quantityAvailable: variant.inventoryQuantity,
+        options: variant.selectedOptions,
+        ...(variant.image?.url ? { image: variant.image.url } : {}),
+      }));
+      const availableVariants = variants.filter((variant) => variant.availableForSale);
+      const images = product.images.nodes.map((image) => image.url);
+      if (images.length === 0 && product.featuredImage?.url) images.push(product.featuredImage.url);
+      const price = variants[0]?.price ?? 0;
+      const originalPrice = variants.find((variant) => variant.originalPrice)?.originalPrice;
+      const optionLabels = variants.map((variant) => {
+        const size = variant.options.find((option) => option.name.toLowerCase() === "size")?.value;
+        return variant.options.length > 1 ? variant.title : size ?? (variant.title === "Default Title" ? "One size" : variant.title);
+      });
+      const fabricType = product.tags.find((tag) => /cotton|linen|silk|wool|ankara|kente|aso-oke|adire|lace|mudcloth/i.test(tag)) ?? "African textile";
+      return [{
+        id: product.handle,
+        shopifyProductId: product.id,
+        commerceSource: "shopify",
+        name: product.title,
+        price,
+        ...(originalPrice !== undefined ? { originalPrice } : {}),
+        images: images.length > 0 ? images : ["/placeholder.svg"],
+        category: product.productType || "Fashion",
+        vendor: vendor.businessName,
+        vendorId,
+        sizes: [...new Set(optionLabels)],
+        fabricType,
+        location: vendor.location,
+        tags: product.tags,
+        description: product.description,
+        rating: 0,
+        reviews: 0,
+        inStock: availableVariants.length > 0,
+        inventory: variants.reduce((sum, variant) => sum + Math.max(0, variant.quantityAvailable ?? 0), 0),
+        isNew: Date.now() - new Date(product.createdAt).getTime() < 30 * 24 * 60 * 60 * 1000,
+        variants,
+      }];
+    });
+
+    publicStorefrontCache.set(vendorId, { expiresAt: Date.now() + 60_000, products });
+    res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
+    res.json(products);
+  } catch (error) {
+    req.log.error({ err: error }, "Could not load Shopify vendor storefront");
+    res.status(502).json({ error: error instanceof Error ? error.message : "Could not load vendor products." });
+  }
+});
+
 export default router;
