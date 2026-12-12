@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, phase-4-marketplace-reliability]
+    branches: [main, phase-4-marketplace-reliability, phase-5-unified-marketplace-operations]
 
 permissions:
   contents: read
