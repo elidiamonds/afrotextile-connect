@@ -51,7 +51,7 @@ router.post("/newsletter/subscribe", async (req, res): Promise<void> => {
 
   res.status(202).json({
     accepted: true,
-    message: "Your email has been saved for Afrotextile updates.",
+    message: "Your email and consent preference have been recorded. Email delivery is not active yet.",
   });
 });
 
