@@ -10,7 +10,17 @@ import catFabrics from "@/assets/cat-fabrics.jpg";
 
 const boardUrl = "https://www.pinterest.com/maryodiaseugbo/nigeria-fashion/";
 
-const fallbackSlides = [
+type CarouselSlide = {
+  title: string;
+  category: string;
+  description: string;
+  image: string;
+  alt: string;
+  shop: string;
+  link?: string;
+};
+
+const fallbackSlides: CarouselSlide[] = [
   {
     title: "The modern Nigerian woman",
     category: "Women's fashion",
@@ -72,7 +82,7 @@ export function NigerianFashionCarousel() {
     staleTime: 24 * 60 * 60 * 1000,
     refetchOnWindowFocus: false,
   });
-  const liveSlides = (trendsQuery.data?.items ?? []).slice(0, 12).map((item) => ({
+  const liveSlides: CarouselSlide[] = (trendsQuery.data?.items ?? []).slice(0, 12).map((item) => ({
     title: item.title,
     category: item.source + " inspiration",
     description: "A public Pinterest pin from the Afrotextile trend-watch feed. Open the original pin to review its source context.",
@@ -176,12 +186,12 @@ export function NigerianFashionCarousel() {
               </Link>
             </div>
             <a
-              href={"link" in activeSlide && activeSlide.link ? activeSlide.link : boardUrl}
+              href={activeSlide.link || boardUrl}
               target="_blank"
               rel="noreferrer"
               className="mt-5 inline-flex items-center gap-2 text-xs text-muted-foreground underline decoration-primary/50 underline-offset-4 hover:text-primary"
             >
-              {"link" in activeSlide && activeSlide.link ? "View original Pinterest pin" : "Explore the original Pinterest board"} <ExternalLink className="h-3 w-3" />
+              {activeSlide.link ? "View original Pinterest pin" : "Explore the original Pinterest board"} <ExternalLink className="h-3 w-3" />
             </a>
             <p className="mt-2 text-[10px] leading-5 text-muted-foreground" role="status">
               {trendsQuery.isLoading
