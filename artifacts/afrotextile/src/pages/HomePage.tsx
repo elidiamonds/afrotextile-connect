@@ -86,20 +86,20 @@ const HomePage = () => {
   };
 
   const categoryCards = [
-    { img: "https://i.pinimg.com/236x/1d/0a/bb/1d0abb07282b084c6956a692094534a7.jpg", title: "Ankara Styles", count: "1,240+ items" },
-    { img: "https://i.pinimg.com/236x/1d/d9/b9/1dd9b9fc6358f56d2f42b69fe12c238d.jpg", title: "Kente & Woven", count: "320+ items" },
-    { img: "https://i.pinimg.com/236x/1e/94/9f/1e949f3757974c9eb7e4d34446c43f16.jpg", title: "Aso-Oke & Ceremonial", count: "180+ items" },
-    { img: "https://i.pinimg.com/236x/1f/d1/3f/1fd13fcc918f6e7f04d4b7bb4c5a4088.jpg", title: "Adire & Indigo", count: "210+ items" },
-    { img: "https://i.pinimg.com/236x/23/81/53/2381531cd5a6140498d83eb08317bb6e.jpg", title: "Mudcloth & Bogolan", count: "150+ items" },
-    { img: "https://i.pinimg.com/236x/25/d3/b3/25d3b3cb7d2c0072dd7d006c2581e9ab.jpg", title: "Kitenge & East African", count: "490+ items" },
-    { img: "https://i.pinimg.com/236x/25/d6/7d/25d67d8d81441101f510ebda608ad2b3.jpg", title: "Accessories & Bags", count: "560+ items" },
+    { img: "https://i.pinimg.com/236x/1d/0a/bb/1d0abb07282b084c6956a692094534a7.jpg", title: "Ankara Styles", count: "Explore collection" },
+    { img: "https://i.pinimg.com/236x/1d/d9/b9/1dd9b9fc6358f56d2f42b69fe12c238d.jpg", title: "Kente & Woven", count: "Explore collection" },
+    { img: "https://i.pinimg.com/236x/1e/94/9f/1e949f3757974c9eb7e4d34446c43f16.jpg", title: "Aso-Oke & Ceremonial", count: "Explore collection" },
+    { img: "https://i.pinimg.com/236x/1f/d1/3f/1fd13fcc918f6e7f04d4b7bb4c5a4088.jpg", title: "Adire & Indigo", count: "Explore collection" },
+    { img: "https://i.pinimg.com/236x/23/81/53/2381531cd5a6140498d83eb08317bb6e.jpg", title: "Mudcloth & Bogolan", count: "Explore collection" },
+    { img: "https://i.pinimg.com/236x/25/d3/b3/25d3b3cb7d2c0072dd7d006c2581e9ab.jpg", title: "Kitenge & East African", count: "Explore collection" },
+    { img: "https://i.pinimg.com/236x/25/d6/7d/25d67d8d81441101f510ebda608ad2b3.jpg", title: "Accessories & Bags", count: "Explore collection" },
   ];
 
   const regionCards = [
-    { name: "West Africa", desc: "Lagos · Accra · Dakar", count: 1240 },
-    { name: "East Africa", desc: "Nairobi · Addis · Zanzibar", count: 680 },
-    { name: "Southern Africa", desc: "Cape Town · Joburg · Maputo", count: 540 },
-    { name: "Diaspora", desc: "London · NYC · Paris", count: 320 },
+    { name: "West Africa", desc: "Lagos · Accra · Dakar", count: "Explore makers" },
+    { name: "East Africa", desc: "Nairobi · Addis · Zanzibar", count: "Explore makers" },
+    { name: "Southern Africa", desc: "Cape Town · Joburg · Maputo", count: "Explore makers" },
+    { name: "Diaspora", desc: "London · NYC · Paris", count: "Explore makers" },
   ];
 
   return (
@@ -114,7 +114,7 @@ const HomePage = () => {
         <div className="container mx-auto px-4 relative z-10 pt-16">
           <div className="max-w-2xl mx-auto text-center space-y-8 animate-fade-up">
             <span className="inline-block font-sans text-xs uppercase tracking-[0.3em] text-primary border border-primary/30 px-4 py-1.5 rounded-full">
-              Africa's Premier Fashion Marketplace
+              African Fashion & Textile Marketplace
             </span>
             <h1 className="text-5xl md:text-7xl font-serif font-bold leading-[1.05] text-foreground">
               Discover the
@@ -152,8 +152,8 @@ const HomePage = () => {
 
             <div className="flex flex-wrap gap-6 pt-4 justify-center text-xs text-muted-foreground font-sans">
               <span className="flex items-center gap-2"><ShieldCheck className="w-4 h-4 text-primary" /> Verified Vendors</span>
-              <span className="flex items-center gap-2"><Truck className="w-4 h-4 text-primary" /> Global Shipping</span>
-              <span className="flex items-center gap-2"><Globe className="w-4 h-4 text-primary" /> 40+ Countries</span>
+              <span className="flex items-center gap-2"><Truck className="w-4 h-4 text-primary" /> Vendor-managed fulfilment</span>
+              <span className="flex items-center gap-2"><Globe className="w-4 h-4 text-primary" /> Discover African design</span>
             </div>
           </div>
         </div>
@@ -222,7 +222,7 @@ const HomePage = () => {
         <div className="container mx-auto px-4">
           <div className="text-center mb-12 space-y-2">
             <span className="font-sans text-xs uppercase tracking-[0.3em] text-primary">Popular Now</span>
-            <h2 className="text-3xl md:text-5xl font-serif font-bold text-foreground">Trending Across Africa</h2>
+            <h2 className="text-3xl md:text-5xl font-serif font-bold text-foreground">{taggedTrending.length > 0 ? "Shopify-tagged highlights" : "Discover the catalogue"}</h2>
           </div>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
             {productsQuery.isLoading ? (
@@ -300,7 +300,7 @@ const HomePage = () => {
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             {regionCards.map((r) => (
               <Link key={r.name} to={`/shop?region=${encodeURIComponent(r.name)}`} className="group p-6 md:p-8 bg-background rounded-sm border border-border hover:border-primary/50 transition-colors">
-                <p className="font-sans text-xs uppercase tracking-[0.3em] text-primary mb-2">{r.count}+ products</p>
+                <p className="font-sans text-xs uppercase tracking-[0.3em] text-primary mb-2">{r.count}</p>
                 <h3 className="font-serif text-xl md:text-2xl font-bold text-foreground mb-1 group-hover:text-primary transition-colors">{r.name}</h3>
                 <p className="text-sm text-muted-foreground font-sans">{r.desc}</p>
               </Link>
@@ -357,10 +357,10 @@ const HomePage = () => {
           <div className="bg-gradient-gold rounded-sm p-10 md:p-16 text-center max-w-4xl mx-auto">
             <span className="font-sans text-xs uppercase tracking-[0.3em] text-primary-foreground/80">For Designers & Vendors</span>
             <h2 className="text-3xl md:text-5xl font-serif font-bold text-primary-foreground mt-3 mb-4">
-              Sell to the World From Anywhere in Africa
+              Build Your Afrotextile Storefront
             </h2>
             <p className="text-primary-foreground/90 font-sans mb-8 max-w-2xl mx-auto">
-              Open your storefront in minutes. Reach buyers in 40+ countries. We handle payments, trust, and global logistics — you focus on craft.
+              Apply to open your storefront, manage products and stock through Shopify, and present your collections to shoppers exploring African fashion.
             </p>
             <Button asChild size="lg" className="bg-background text-foreground hover:bg-background/90 text-base px-8">
               <Link to="/vendor">Become a Vendor <ArrowRight className="w-4 h-4 ml-2" /></Link>
@@ -374,7 +374,7 @@ const HomePage = () => {
           <span className="font-sans text-xs uppercase tracking-[0.3em] text-primary">Stay Connected</span>
           <h2 className="text-3xl md:text-4xl font-serif font-bold text-foreground mt-3 mb-4">Join the Movement</h2>
           <p className="text-muted-foreground font-sans mb-8">
-            Exclusive drops, vendor spotlights, and member-only offers — straight to your inbox.
+            Register your interest in future collection launches and vendor updates.
           </p>
           <form onSubmit={handleNewsletterSubmit} className="flex flex-col gap-3 max-w-md mx-auto">
             <input
@@ -393,12 +393,12 @@ const HomePage = () => {
                 onChange={(event) => setNewsletterConsent(event.target.checked)}
                 required
               />
-              I agree to receive Afrotextile product updates, vendor spotlights and occasional offers by email.
+              I agree that Afrotextile may retain my email address and consent preference for future launch communications.
             </label>
             {newsletterError && <p role="alert" className="text-left text-sm text-destructive">{newsletterError}</p>}
             {newsletterMessage && <p role="status" className="text-left text-sm text-primary">{newsletterMessage}</p>}
             <Button type="submit" variant="hero" className="h-11 px-6" disabled={newsletterSubmitting || !newsletterConsent}>
-              {newsletterSubmitting ? "Saving…" : "Subscribe"}
+              {newsletterSubmitting ? "Recording…" : "Join the interest list"}
             </Button>
           </form>
         </div>
