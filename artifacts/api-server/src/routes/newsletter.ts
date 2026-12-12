@@ -1,5 +1,4 @@
 import { Router, type IRouter, type Request } from "express";
-import { eq } from "drizzle-orm";
 import { db, newsletterSubscriptionsTable } from "@workspace/db";
 import { newsletterSubscriptionBody } from "./newsletterValidation";
 
