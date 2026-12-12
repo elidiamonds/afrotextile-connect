@@ -4,6 +4,7 @@ import { getGetVendorQueryKey, useGetVendor } from "@workspace/api-client-react"
 import { Button } from "@/components/ui/button";
 import VendorProductManager from "@/components/VendorProductManager";
 import VendorOrderManager from "@/components/VendorOrderManager";
+import ShopifyVendorOrderManager from "@/components/ShopifyVendorOrderManager";
 
 export default function VendorDashboardPage() {
   const { id = "" } = useParams<{ id: string }>();
@@ -43,6 +44,7 @@ export default function VendorDashboardPage() {
         <div className="space-y-12">
           <VendorProductManager vendorId={vendor.id} approved={approved} />
           <VendorOrderManager vendorId={vendor.id} enabled={approved} />
+          <ShopifyVendorOrderManager vendorId={vendor.id} />
         </div>
       )}
     </main>
