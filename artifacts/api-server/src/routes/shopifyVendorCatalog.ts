@@ -415,4 +415,435 @@ router.put("/shopify/vendor-products/:id", async (req, res): Promise<void> => {
     res.json({ productId: product.id, product: await loadProduct(product.id, locationId) });
   } catch (error) { respondError(req, res, error); }
 });
+
+type ShopifyOrderNode = {
+  id: string;
+  name: string;
+  createdAt: string;
+  displayFinancialStatus: string | null;
+  displayFulfillmentStatus: string | null;
+  totalPriceSet: { shopMoney: { amount: string; currencyCode: string } };
+  shippingAddress: {
+    name: string | null; address1: string | null; address2: string | null;
+    city: string | null; province: string | null; zip: string | null; country: string | null;
+  } | null;
+  lineItems: { nodes: Array<{
+    id: string; title: string; sku: string | null; quantity: number;
+    currentQuantity: number; fulfillmentStatus: string | null;
+    variant: { title: string } | null;
+    product: { id: string } | null;
+    discountedUnitPriceSet: { shopMoney: { amount: string; currencyCode: string } };
+  }> };
+  fulfillmentOrders: { nodes: Array<{
+    id: string; status: string;
+    lineItems: { nodes: Array<{
+      id: string; remainingQuantity: number;
+      lineItem: { id: string; product: { id: string } | null };
+    }> };
+  }> };
+};
+
+const SHOPIFY_VENDOR_ORDERS_QUERY = `
+  query AfrotextileVendorOrders($first: Int!) {
+    orders(first: $first, sortKey: CREATED_AT, reverse: true) {
+      nodes {
+        id name createdAt displayFinancialStatus displayFulfillmentStatus
+        totalPriceSet { shopMoney { amount currencyCode } }
+        shippingAddress { name address1 address2 city province zip country }
+        lineItems(first: 100) {
+          nodes {
+            id title sku quantity currentQuantity fulfillmentStatus
+            variant { title }
+            product { id }
+            discountedUnitPriceSet { shopMoney { amount currencyCode } }
+          }
+        }
+        fulfillmentOrders(first: 20) {
+          nodes {
+            id status
+            lineItems(first: 100) {
+              nodes {
+                id remainingQuantity
+                lineItem { id product { id } }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+`;
+
+router.get("/shopify/vendors/:vendorId/orders", async (req, res): Promise<void> => {
+  try {
+    const permission = await access(req, req.params.vendorId, true);
+    if (permission.error) {
+      res.status(permission.error).json({ error: permission.message });
+      return;
+    }
+    const actor = permission.vendor.ownerUserId === permission.userId
+      ? null
+      : await clerkClient.users.getUser(permission.userId);
+    const canFulfill = permission.vendor.ownerUserId === permission.userId ||
+      (actor ? hasAdministratorAccess(actor) : false);
+    const mappings = await db.select().from(shopifyVendorProductsTable)
+      .where(eq(shopifyVendorProductsTable.vendorId, permission.vendor.id));
+    if (mappings.length === 0) {
+      res.setHeader("Cache-Control", "no-store");
+      res.json([]);
+      return;
+    }
+
+    const ownedProductIds = new Set(mappings.map((mapping) => mapping.productId));
+    const result = await admin<{ orders: { nodes: ShopifyOrderNode[] } }>(
+      SHOPIFY_VENDOR_ORDERS_QUERY, { first: 50 },
+    );
+
+    const vendorOrders = result.orders.nodes.flatMap((order) => {
+      const fulfillmentLines = order.fulfillmentOrders.nodes.flatMap((fulfillmentOrder) =>
+        fulfillmentOrder.lineItems.nodes.map((line) => ({
+          ...line,
+          fulfillmentOrderId: fulfillmentOrder.id,
+          fulfillmentOrderStatus: fulfillmentOrder.status,
+        })),
+      );
+      const lines = order.lineItems.nodes.flatMap((line) => {
+        const productId = line.product?.id;
+        if (!productId || !ownedProductIds.has(productId)) return [];
+        const fulfillment = fulfillmentLines.find((candidate) =>
+          candidate.lineItem.id === line.id && candidate.lineItem.product?.id === productId,
+        );
+        const unitPrice = Number(line.discountedUnitPriceSet.shopMoney.amount);
+        return [{
+          id: line.id,
+          title: line.title,
+          sku: line.sku,
+          variant: line.variant?.title ?? null,
+          quantity: line.quantity,
+          currentQuantity: line.currentQuantity,
+          fulfillmentStatus: line.fulfillmentStatus,
+          unitPrice,
+          currencyCode: line.discountedUnitPriceSet.shopMoney.currencyCode,
+          fulfillmentOrderId: fulfillment?.fulfillmentOrderId ?? null,
+          fulfillmentOrderLineItemId: fulfillment?.id ?? null,
+          remainingQuantity: fulfillment?.remainingQuantity ?? 0,
+        }];
+      });
+      if (lines.length === 0) return [];
+      const vendorSubtotal = lines.reduce((sum, line) =>
+        sum + line.unitPrice * line.currentQuantity, 0,
+      );
+      return [{
+        id: order.id,
+        canFulfill,
+        name: order.name,
+        createdAt: order.createdAt,
+        financialStatus: order.displayFinancialStatus,
+        fulfillmentStatus: order.displayFulfillmentStatus,
+        currencyCode: lines[0].currencyCode,
+        vendorSubtotal: Number(vendorSubtotal.toFixed(2)),
+        shippingAddress: order.shippingAddress,
+        items: lines,
+      }];
+    });
+
+    res.setHeader("Cache-Control", "no-store");
+    res.json(vendorOrders);
+  } catch (error) {
+    respondError(req, res, error);
+  }
+});
+
+router.post("/shopify/vendors/:vendorId/orders/:orderId/fulfill", async (req, res): Promise<void> => {
+  try {
+    const permission = await access(req, req.params.vendorId);
+    if (permission.error) {
+      res.status(permission.error).json({ error: permission.message });
+      return;
+    }
+    const orderId = req.params.orderId;
+    if (!/^gid:\/\/shopify\/Order\/\d+$/.test(orderId)) {
+      res.status(400).json({ error: "A valid Shopify order ID is required." });
+      return;
+    }
+
+    const requested = req.body?.items;
+    if (!Array.isArray(requested) || requested.length < 1 || requested.length > 100) {
+      res.status(400).json({ error: "Select between 1 and 100 order items to fulfill." });
+      return;
+    }
+    const uniqueIds = new Set<string>();
+    for (const item of requested) {
+      if (!item || typeof item !== "object" ||
+          typeof item.fulfillmentOrderLineItemId !== "string" ||
+          !/^gid:\/\/shopify\/FulfillmentOrderLineItem\/\d+$/.test(item.fulfillmentOrderLineItemId) ||
+          !Number.isInteger(item.quantity) || item.quantity < 1 ||
+          uniqueIds.has(item.fulfillmentOrderLineItemId)) {
+        res.status(400).json({ error: "Each fulfillment item must have a unique Shopify fulfillment line ID and a positive whole-number quantity." });
+        return;
+      }
+      uniqueIds.add(item.fulfillmentOrderLineItemId);
+    }
+
+    const mappings = await db.select().from(shopifyVendorProductsTable)
+      .where(eq(shopifyVendorProductsTable.vendorId, permission.vendor.id));
+    const ownedProductIds = new Set(mappings.map((mapping) => mapping.productId));
+    const orderResult = await admin<{
+      order: {
+        id: string;
+        displayFinancialStatus: string | null;
+        fulfillmentOrders: { nodes: Array<{
+          id: string;
+          status: string;
+          lineItems: { nodes: Array<{
+            id: string; remainingQuantity: number;
+            lineItem: { product: { id: string } | null };
+          }> };
+        }> };
+      } | null;
+    }>(`
+      query AfrotextileFulfillmentOrder($id: ID!) {
+        order(id: $id) {
+          id
+          displayFinancialStatus
+          fulfillmentOrders(first: 50) {
+            nodes {
+              id status
+              lineItems(first: 100) {
+                nodes { id remainingQuantity lineItem { product { id } } }
+              }
+            }
+          }
+        }
+      }
+    `, { id: orderId });
+
+    if (!orderResult.order) {
+      res.status(404).json({ error: "Shopify order not found." });
+      return;
+    }
+    if (orderResult.order.displayFinancialStatus !== "PAID") {
+      res.status(409).json({ error: "Only fully paid Shopify orders can be fulfilled." });
+      return;
+    }
+
+    const fulfillmentGroups: Array<{
+      fulfillmentOrderId: string;
+      fulfillmentOrderLineItems: Array<{ id: string; quantity: number }>;
+    }> = [];
+    for (const item of requested as Array<{ fulfillmentOrderLineItemId: string; quantity: number }>) {
+      let match: { fulfillmentOrderId: string; lineItemId: string; remainingQuantity: number } | null = null;
+      for (const fulfillmentOrder of orderResult.order.fulfillmentOrders.nodes) {
+        if (fulfillmentOrder.status !== "OPEN" && fulfillmentOrder.status !== "IN_PROGRESS") continue;
+        const candidate = fulfillmentOrder.lineItems.nodes.find((line) =>
+          line.id === item.fulfillmentOrderLineItemId &&
+          Boolean(line.lineItem.product?.id && ownedProductIds.has(line.lineItem.product.id)),
+        );
+        if (candidate) {
+          match = {
+            fulfillmentOrderId: fulfillmentOrder.id,
+            lineItemId: candidate.id,
+            remainingQuantity: candidate.remainingQuantity,
+          };
+          break;
+        }
+      }
+      if (!match) {
+        res.status(403).json({ error: "One or more selected items do not belong to this vendor or order." });
+        return;
+      }
+      if (item.quantity > match.remainingQuantity) {
+        res.status(409).json({ error: "Requested fulfillment quantity exceeds the remaining quantity. Refresh the order and try again." });
+        return;
+      }
+      let group = fulfillmentGroups.find((entry) => entry.fulfillmentOrderId === match!.fulfillmentOrderId);
+      if (!group) {
+        group = { fulfillmentOrderId: match.fulfillmentOrderId, fulfillmentOrderLineItems: [] };
+        fulfillmentGroups.push(group);
+      }
+      group.fulfillmentOrderLineItems.push({ id: match.lineItemId, quantity: item.quantity });
+    }
+
+    const tracking = req.body?.trackingInfo;
+    const trackingInfo = tracking && typeof tracking === "object"
+      ? {
+          ...(typeof tracking.company === "string" && tracking.company.trim()
+            ? { company: tracking.company.trim().slice(0, 100) } : {}),
+          ...(typeof tracking.number === "string" && tracking.number.trim()
+            ? { number: tracking.number.trim().slice(0, 100) } : {}),
+          ...(typeof tracking.url === "string" && /^https:\/\//i.test(tracking.url)
+            ? { url: tracking.url } : {}),
+        }
+      : undefined;
+    const result = await admin<{
+      fulfillmentCreate: {
+        fulfillment: { id: string; status: string; trackingInfo: Array<{ company: string | null; number: string | null; url: string | null }> } | null;
+      };
+    }>(`
+      mutation AfrotextileCreateFulfillment($fulfillment: FulfillmentInput!, $message: String) {
+        fulfillmentCreate(fulfillment: $fulfillment, message: $message) {
+          fulfillment { id status trackingInfo { company number url } }
+          userErrors { field message }
+        }
+      }
+    `, {
+      fulfillment: {
+        notifyCustomer: req.body?.notifyCustomer === true,
+        ...(trackingInfo ? { trackingInfo } : {}),
+        lineItemsByFulfillmentOrder: fulfillmentGroups,
+      },
+      message: "Fulfilled by the Afrotextile vendor.",
+    });
+
+    res.status(201).json(result.fulfillmentCreate.fulfillment);
+  } catch (error) {
+    respondError(req, res, error);
+  }
+});
+
+
+type PublicShopifyVariant = {
+  id: string;
+  title: string;
+  price: string;
+  compareAtPrice: string | null;
+  inventoryQuantity: number;
+  availableForSale: boolean;
+  selectedOptions: Array<{ name: string; value: string }>;
+  image: { url: string; altText: string | null } | null;
+};
+type PublicShopifyProduct = {
+  id: string;
+  handle: string;
+  title: string;
+  description: string;
+  productType: string;
+  tags: string[];
+  status: string;
+  publishedOnCurrentPublication: boolean;
+  createdAt: string;
+  featuredImage: { url: string; altText: string | null } | null;
+  images: { nodes: Array<{ url: string; altText: string | null }> };
+  variants: { nodes: PublicShopifyVariant[] };
+};
+const publicStorefrontCache = new Map<string, { expiresAt: number; products: unknown[] }>();
+
+router.get("/shopify/storefronts/:vendorId/products", async (req, res): Promise<void> => {
+  try {
+    const vendorId = String(req.params.vendorId ?? "");
+    const [vendor] = await db.select({
+      id: vendorsTable.id,
+      businessName: vendorsTable.businessName,
+      location: vendorsTable.location,
+      status: vendorsTable.status,
+    }).from(vendorsTable).where(eq(vendorsTable.id, vendorId));
+    if (!vendor || vendor.status !== "approved") {
+      res.status(404).json({ error: "Approved storefront not found." });
+      return;
+    }
+
+    const cached = publicStorefrontCache.get(vendorId);
+    if (cached && cached.expiresAt > Date.now()) {
+      res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
+      res.json(cached.products);
+      return;
+    }
+
+    const mappings = await db.select({ productId: shopifyVendorProductsTable.productId })
+      .from(shopifyVendorProductsTable)
+      .where(eq(shopifyVendorProductsTable.vendorId, vendorId));
+    if (mappings.length === 0) {
+      publicStorefrontCache.set(vendorId, { expiresAt: Date.now() + 60_000, products: [] });
+      res.setHeader("Cache-Control", "public, max-age=60");
+      res.json([]);
+      return;
+    }
+
+    const ids = mappings.slice(0, 100).map((mapping) => mapping.productId);
+    const result = await admin<{ shop: { currencyCode: string }; nodes: Array<PublicShopifyProduct | null> }>(`
+      query AfrotextilePublicVendorProducts($ids: [ID!]!) {
+        shop { currencyCode }
+        nodes(ids: $ids) {
+          ... on Product {
+            id handle title description productType tags status
+            publishedOnCurrentPublication createdAt
+            featuredImage { url altText }
+            images(first: 20) { nodes { url altText } }
+            variants(first: 100) {
+              nodes {
+                id title price compareAtPrice inventoryQuantity availableForSale
+                selectedOptions { name value }
+                image { url altText }
+              }
+            }
+          }
+        }
+      }
+    `, { ids });
+
+    const products = result.nodes.flatMap((product) => {
+      if (!product || product.status !== "ACTIVE" || !product.publishedOnCurrentPublication) return [];
+      const variants = product.variants.nodes.map((variant) => ({
+        id: variant.id,
+        title: variant.title,
+        price: Number(variant.price),
+        ...(variant.compareAtPrice && Number(variant.compareAtPrice) > Number(variant.price)
+          ? { originalPrice: Number(variant.compareAtPrice) } : {}),
+        currencyCode: result.shop.currencyCode,
+        availableForSale: variant.availableForSale,
+        quantityAvailable: variant.inventoryQuantity,
+        options: variant.selectedOptions,
+        ...(variant.image?.url ? { image: variant.image.url } : {}),
+      }));
+      const availableVariants = variants.filter((variant) => variant.availableForSale);
+      const images = product.images.nodes.map((image) => image.url);
+      if (images.length === 0 && product.featuredImage?.url) images.push(product.featuredImage.url);
+      const price = variants[0]?.price ?? 0;
+      const originalPrice = variants.find((variant) => variant.originalPrice)?.originalPrice;
+      const optionLabels = variants.map((variant) => {
+        const size = variant.options.find((option) => option.name.toLowerCase() === "size")?.value;
+        return variant.options.length > 1 ? variant.title : size ?? (variant.title === "Default Title" ? "One size" : variant.title);
+      });
+      const fabricType = product.tags.find((tag) => /cotton|linen|silk|wool|ankara|kente|aso-oke|adire|lace|mudcloth/i.test(tag)) ?? "African textile";
+      return [{
+        id: product.handle,
+        shopifyProductId: product.id,
+        commerceSource: "shopify",
+        name: product.title,
+        price,
+        ...(originalPrice !== undefined ? { originalPrice } : {}),
+        images: images.length > 0 ? images : ["/placeholder.svg"],
+        category: product.productType || "Fashion",
+        vendor: vendor.businessName,
+        vendorId,
+        sizes: [...new Set(optionLabels)],
+        fabricType,
+        location: vendor.location,
+        tags: product.tags,
+        description: product.description,
+        rating: 0,
+        reviews: 0,
+        inStock: availableVariants.length > 0,
+        inventory: variants.reduce((sum, variant) => sum + Math.max(0, variant.quantityAvailable ?? 0), 0),
+        isNew: Date.now() - new Date(product.createdAt).getTime() < 30 * 24 * 60 * 60 * 1000,
+        variants,
+      }];
+    });
+
+    publicStorefrontCache.set(vendorId, { expiresAt: Date.now() + 60_000, products });
+    res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
+    res.json(products);
+  } catch (error) {
+    req.log.error({ err: error }, "Could not load Shopify vendor storefront");
+    const previous = publicStorefrontCache.get(String(req.params.vendorId ?? ""));
+    if (previous) {
+      res.setHeader("Cache-Control", "public, max-age=30, stale-while-revalidate=300");
+      res.setHeader("Warning", '110 - "Response is stale"');
+      res.json(previous.products);
+      return;
+    }
+    res.status(502).json({ error: error instanceof Error ? error.message : "Could not load vendor products." });
+  }
+});
+
 export default router;

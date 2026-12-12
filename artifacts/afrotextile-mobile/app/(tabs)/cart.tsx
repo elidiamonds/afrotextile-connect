@@ -1,9 +1,10 @@
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import React from "react";
+import React, { useState } from "react";
 import {
   Alert,
   Image,
+  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -15,20 +16,45 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 import { useCart } from "@/contexts/CartContext";
 import { productImages } from "@/constants/mockData";
+import { createShopifyCart, findVariantForSize, formatMobileMoney, priceForSize } from "@/lib/shopify";
 
 export default function CartScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { items, removeFromCart, updateQuantity, clearCart, totalItems, totalPrice } = useCart();
   const topPad = Platform.OS === "web" ? 67 : 0;
+  const [isCheckingOut, setIsCheckingOut] = useState(false);
 
-  const handleCheckout = () => {
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    Alert.alert(
-      "Order Placed!",
-      `Thank you! Your order of ${totalItems} item${totalItems !== 1 ? "s" : ""} for $${totalPrice.toFixed(2)} has been placed.`,
-      [{ text: "OK", onPress: clearCart }]
-    );
+  const handleCheckout = async () => {
+    if (isCheckingOut || items.length === 0) return;
+    const lines = items.map((item) => ({
+      merchandiseId: findVariantForSize(item.product, item.size)?.id ?? "",
+      quantity: item.quantity,
+    }));
+    if (lines.some((line) => !line.merchandiseId)) {
+      Alert.alert("Cart needs an update", "One or more selected variants are no longer available. Remove them and select an available option.");
+      return;
+    }
+
+    setIsCheckingOut(true);
+    try {
+      const checkout = await createShopifyCart(lines);
+      const checkoutUrl = new URL(checkout.checkoutUrl);
+      if (checkoutUrl.protocol !== "https:") {
+        throw new Error("Shopify returned an insecure checkout address. Please try again.");
+      }
+      await Linking.openURL(checkoutUrl.toString());
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      clearCart();
+      Alert.alert("Checkout opened", "Complete your shipping and payment details on Shopify to place your order.");
+    } catch (error) {
+      Alert.alert(
+        "Checkout could not be opened",
+        error instanceof Error ? error.message : "Please check your connection and try again.",
+      );
+    } finally {
+      setIsCheckingOut(false);
+    }
   };
 
   return (
@@ -65,7 +91,7 @@ export default function CartScreen() {
                 style={[styles.cartItem, { backgroundColor: colors.card, borderColor: colors.border, borderRadius: colors.radius }]}
               >
                 <Image
-                  source={productImages[item.product.imageKey]}
+                  source={item.product.imageUrl ? { uri: item.product.imageUrl } : productImages[item.product.imageKey]}
                   style={[styles.itemImage, { borderRadius: colors.radius - 2 }]}
                   resizeMode="cover"
                 />
@@ -81,7 +107,7 @@ export default function CartScreen() {
                   </Text>
                   <View style={styles.itemBottom}>
                     <Text style={[styles.itemPrice, { color: colors.gold }]}>
-                      ${(item.product.price * item.quantity).toFixed(0)}
+                      {formatMobileMoney(priceForSize(item.product, item.size) * item.quantity, item.product.currencyCode)}
                     </Text>
                     <View style={styles.qtyRow}>
                       <Pressable
@@ -126,15 +152,16 @@ export default function CartScreen() {
                 {totalItems} {totalItems === 1 ? "item" : "items"}
               </Text>
               <Text style={[styles.totalPrice, { color: colors.foreground }]}>
-                ${totalPrice.toFixed(2)}
+                {formatMobileMoney(totalPrice, items[0]?.product.currencyCode)}
               </Text>
             </View>
             <Pressable
-              style={[styles.checkoutBtn, { backgroundColor: colors.gold, borderRadius: colors.radius }]}
+              style={[styles.checkoutBtn, { backgroundColor: colors.gold, borderRadius: colors.radius, opacity: isCheckingOut ? 0.6 : 1 }]}
               onPress={handleCheckout}
+              disabled={isCheckingOut}
             >
               <Text style={[styles.checkoutText, { color: colors.primaryForeground }]}>
-                Checkout · ${totalPrice.toFixed(2)}
+                {isCheckingOut ? "Opening secure checkout…" : "Checkout · " + formatMobileMoney(totalPrice, items[0]?.product.currencyCode)}
               </Text>
             </Pressable>
           </View>

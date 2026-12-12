@@ -1,9 +1,10 @@
 import { Router, type IRouter, type Request } from "express";
-import { and, count, desc, eq, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { clerkClient, getAuth } from "@clerk/express";
 import {
   db,
   productsTable,
+  shopifyVendorProductsTable,
   vendorReviewerAccessHistoryTable,
   vendorStorefrontHistoryTable,
   vendorsTable,
@@ -662,6 +663,57 @@ router.patch("/vendors/:id/status", async (req, res): Promise<void> => {
     return;
   }
   res.json(UpdateVendorStatusResponse.parse(vendor));
+});
+
+router.get("/storefronts", async (req, res): Promise<void> => {
+  const rawLimit = Number(req.query.limit);
+  const limit = Number.isInteger(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 24) : 12;
+  const storefronts = await db
+    .select({
+      id: vendorsTable.id,
+      name: vendorsTable.businessName,
+      logoUrl: vendorsTable.logoUrl,
+      description: vendorsTable.description,
+      location: vendorsTable.location,
+      category: vendorsTable.category,
+      productCount: count(productsTable.id),
+    })
+    .from(vendorsTable)
+    .leftJoin(
+      productsTable,
+      and(
+        eq(productsTable.vendorId, vendorsTable.id),
+        eq(productsTable.status, "published"),
+      ),
+    )
+    .where(eq(vendorsTable.status, "approved"))
+    .groupBy(
+      vendorsTable.id,
+      vendorsTable.businessName,
+      vendorsTable.logoUrl,
+      vendorsTable.description,
+      vendorsTable.location,
+      vendorsTable.category,
+      vendorsTable.createdAt,
+    )
+    .orderBy(desc(vendorsTable.createdAt))
+    .limit(limit);
+
+  const mappedCounts = storefronts.length > 0
+    ? await db.select({
+        vendorId: shopifyVendorProductsTable.vendorId,
+        productCount: count(),
+      })
+      .from(shopifyVendorProductsTable)
+      .where(inArray(shopifyVendorProductsTable.vendorId, storefronts.map((storefront) => storefront.id)))
+      .groupBy(shopifyVendorProductsTable.vendorId)
+    : [];
+  const mappedProductCounts = new Map(mappedCounts.map((row) => [row.vendorId, Number(row.productCount)]));
+  res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
+  res.json(storefronts.map((storefront) => ({
+    ...storefront,
+    productCount: Number(storefront.productCount) + (mappedProductCounts.get(storefront.id) ?? 0),
+  })));
 });
 
 router.get("/storefronts/:id", async (req, res): Promise<void> => {

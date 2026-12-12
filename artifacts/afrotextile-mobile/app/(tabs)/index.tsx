@@ -1,5 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import React, { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import {
   FlatList,
   Image,
@@ -13,7 +14,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ProductCard } from "@/components/ProductCard";
-import { categories, products } from "@/constants/mockData";
+import { getShopifyProducts } from "@/lib/shopify";
 import { useColors } from "@/hooks/useColors";
 
 const CARD_GAP = 12;
@@ -24,6 +25,16 @@ export default function ShopScreen() {
   const insets = useSafeAreaInsets();
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("All");
+  const productsQuery = useQuery({
+    queryKey: ["mobile-shopify-products"],
+    queryFn: getShopifyProducts,
+    staleTime: 60_000,
+  });
+  const products = productsQuery.data ?? [];
+  const categories = useMemo(
+    () => ["All", ...new Set(products.map((product) => product.category).filter(Boolean))],
+    [products],
+  );
 
   const filtered = useMemo(() => {
     return products.filter((p) => {
@@ -36,7 +47,7 @@ export default function ShopScreen() {
         selectedCategory === "All" || p.category === selectedCategory;
       return matchSearch && matchCategory;
     });
-  }, [search, selectedCategory]);
+  }, [products, search, selectedCategory]);
 
   const topPad = Platform.OS === "web" ? 67 : 0;
 
@@ -116,12 +127,23 @@ export default function ShopScreen() {
         ]}
         showsVerticalScrollIndicator={false}
         scrollEnabled={filtered.length > 0}
+        refreshing={productsQuery.isLoading}
+        onRefresh={() => { void productsQuery.refetch(); }}
         ListEmptyComponent={
           <View style={styles.empty}>
-            <Ionicons name="search-outline" size={40} color={colors.mutedForeground} />
+            <Ionicons
+              name={productsQuery.isError ? "cloud-offline-outline" : productsQuery.isLoading ? "time-outline" : "search-outline"}
+              size={40}
+              color={colors.mutedForeground}
+            />
             <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>
-              No items found
+              {productsQuery.isLoading ? "Loading the latest collection…" : productsQuery.isError ? "The live catalogue could not be loaded." : "No items found"}
             </Text>
+            {productsQuery.isError && (
+              <Pressable onPress={() => { void productsQuery.refetch(); }}>
+                <Text style={{ color: colors.gold, fontWeight: "600" }}>Try again</Text>
+              </Pressable>
+            )}
           </View>
         }
         renderItem={({ item }) => <ProductCard product={item} />}
