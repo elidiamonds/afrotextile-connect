@@ -1,17 +1,31 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowRight, Search, Star, ShieldCheck, Truck, Globe, BadgeCheck, Quote, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import ProductCard from "@/components/ProductCard";
-import { products, vendors, testimonials } from "@/data/mock";
+import { vendors, testimonials } from "@/data/mock";
+import { getShopifyProducts, mapShopifyProduct } from "@/lib/shopify-commerce";
 import heroMain from "@/assets/editorial-hero.jpg";
 import editorialRunway from "@/assets/editorial-runway.jpg";
 import editorialAccessories from "@/assets/editorial-accessories.jpg";
 import editorialLookbook from "@/assets/editorial-lookbook.jpg";
 
 const HomePage = () => {
-  const trending = products.filter((p) => p.isTrending);
-  const newArrivals = products.filter((p) => p.isNew);
+  const productsQuery = useQuery({
+    queryKey: ["shopify-home-products"],
+    queryFn: async () => {
+      const result = await getShopifyProducts({ first: 50, sort: "latest" });
+      return result.nodes.map(mapShopifyProduct);
+    },
+    staleTime: 60_000,
+  });
+  const products = productsQuery.data ?? [];
+  const taggedTrending = products.filter((product) =>
+    product.tags?.some((tag) => /trending|popular|featured/i.test(tag)),
+  );
+  const trending = taggedTrending.length > 0 ? taggedTrending.slice(0, 4) : products.slice(0, 4);
+  const newArrivals = products.filter((product) => product.isNew).slice(0, 4);
   const [email, setEmail] = useState("");
   const [newsletterConsent, setNewsletterConsent] = useState(false);
   const [newsletterSubmitting, setNewsletterSubmitting] = useState(false);
@@ -188,9 +202,18 @@ const HomePage = () => {
             <h2 className="text-3xl md:text-5xl font-serif font-bold text-foreground">Trending Across Africa</h2>
           </div>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
-            {trending.map((product) => (
-              <ProductCard key={product.id} product={product} />
-            ))}
+            {productsQuery.isLoading ? (
+              <p className="col-span-full py-10 text-center text-sm text-muted-foreground">Loading the latest Shopify collection…</p>
+            ) : productsQuery.isError ? (
+              <div className="col-span-full py-10 text-center">
+                <p className="text-sm text-muted-foreground">The live catalogue is temporarily unavailable.</p>
+                <Button variant="outline" className="mt-3" onClick={() => void productsQuery.refetch()}>Try again</Button>
+              </div>
+            ) : trending.length > 0 ? (
+              trending.map((product) => <ProductCard key={product.id} product={product} />)
+            ) : (
+              <p className="col-span-full py-10 text-center text-sm text-muted-foreground">New products will appear here when the Shopify catalogue is published.</p>
+            )}
           </div>
           <div className="text-center mt-10">
             <Button asChild variant="heroOutline">
@@ -262,9 +285,11 @@ const HomePage = () => {
             <h2 className="text-3xl md:text-5xl font-serif font-bold text-foreground">New Arrivals</h2>
           </div>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
-            {newArrivals.map((product) => (
-              <ProductCard key={product.id} product={product} />
-            ))}
+            {newArrivals.length > 0 ? (
+              newArrivals.map((product) => <ProductCard key={product.id} product={product} />)
+            ) : (
+              <p className="col-span-full py-10 text-center text-sm text-muted-foreground">Fresh arrivals will appear here as new products are published.</p>
+            )}
           </div>
         </div>
       </section>
