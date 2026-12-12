@@ -1,9 +1,23 @@
+export interface ShopifyProductVariant {
+  id: string;
+  title: string;
+  price: number;
+  currencyCode: string;
+  availableForSale: boolean;
+  quantityAvailable: number | null;
+  selectedOptions: Array<{ name: string; value: string }>;
+}
+
 export interface Product {
   id: string;
   name: string;
   price: number;
   originalPrice?: number;
   imageKey: string;
+  imageUrl?: string;
+  currencyCode?: string;
+  shopifyProductId?: string;
+  variants?: ShopifyProductVariant[];
   category: string;
   vendor: string;
   vendorId: string;
@@ -50,6 +64,8 @@ export const vendorImages: Record<string, any> = {
   v3img: require("../assets/images/vendor-3.jpg"),
 };
 
+// Demo data is retained for offline design references only. Live shop screens
+// obtain products from Shopify through the shared API.
 export const products: Product[] = [
   {
     id: "1", name: "Ankara Co-ord Set", price: 285, originalPrice: 350,
@@ -95,59 +111,26 @@ export const products: Product[] = [
   },
   {
     id: "7", name: "Kitenge Wrap Skirt", price: 145,
-    imageKey: "p7", category: "Women's Fashion", vendor: "Zanzibar Threads", vendorId: "v5",
-    sizes: ["XS", "S", "M", "L", "XL"], fabricType: "Kitenge",
-    description: "Versatile wrap skirt in vibrant East African Kitenge — style it three ways.",
-    rating: 4.7, reviews: 67, inStock: true,
+    imageKey: "p7", category: "Women's Fashion", vendor: "Lagos Luxe", vendorId: "v4",
+    sizes: ["S", "M", "L"], fabricType: "Kitenge",
+    description: "A versatile wrap skirt crafted from vibrant East African Kitenge print.",
+    rating: 4.6, reviews: 21, inStock: true,
   },
   {
-    id: "8", name: "Hand-Woven Tote", price: 165,
-    imageKey: "p8", category: "Accessories", vendor: "Cape Heritage Co.", vendorId: "v6",
-    sizes: ["One Size"], fabricType: "Woven Raffia",
-    description: "Architectural tote in woven raffia with full-grain leather handles. Made in Cape Town.",
-    rating: 4.8, reviews: 91, inStock: true, isTrending: true,
-  },
-];
-
-export const vendors: Vendor[] = [
-  {
-    id: "v1", name: "Adunni Couture", logoKey: "v1img",
-    description: "Lagos-based luxury fashion house blending Yoruba textile traditions with contemporary haute couture.",
-    location: "Lagos, Nigeria", productCount: 48, rating: 4.8,
-  },
-  {
-    id: "v2", name: "Nana's Heritage", logoKey: "v3img",
-    description: "Preserving Ghanaian textile heritage through modern fashion. Specializing in Kente and Adinkra.",
-    location: "Accra, Ghana", productCount: 35, rating: 4.9,
-  },
-  {
-    id: "v3", name: "Bamako Modern", logoKey: "v2img",
-    description: "Reinventing Malian mudcloth for the global streetwear market with bold contemporary designs.",
-    location: "Bamako, Mali", productCount: 22, rating: 4.7,
-  },
-  {
-    id: "v4", name: "Lagos Luxe", logoKey: "v2img",
-    description: "Premium menswear celebrating West African embroidery and tailoring excellence.",
-    location: "Lagos, Nigeria", productCount: 31, rating: 4.5,
-  },
-  {
-    id: "v5", name: "Zanzibar Threads", logoKey: "v1img",
-    description: "East African coastal designs in Kitenge and Khanga, crafted for the modern wardrobe.",
-    location: "Stone Town, Zanzibar", productCount: 27, rating: 4.6,
-  },
-  {
-    id: "v6", name: "Cape Heritage Co.", logoKey: "v3img",
-    description: "South African leather goods and Shweshwe accessories with architectural sensibility.",
-    location: "Cape Town, South Africa", productCount: 19, rating: 4.8,
+    id: "8", name: "Handwoven Aso-Oke Bag", price: 175,
+    imageKey: "p8", category: "Accessories", vendor: "Adunni Couture", vendorId: "v1",
+    sizes: ["One size"], fabricType: "Aso-Oke",
+    description: "A structured everyday bag made with handwoven Yoruba textile.",
+    rating: 4.7, reviews: 19, inStock: true, isNew: true,
   },
 ];
 
 export const categories = [
-  "All", "Women's Fashion", "Men's Fashion", "Accessories",
-  "Fabrics", "Ready-to-Wear", "Footwear", "Cultural Fashion",
-];
-
-export const fabricTypes = [
-  "All", "Ankara", "Kente", "Mudcloth", "Aso-Oke",
-  "Adire", "Kitenge", "Silk Blend", "Woven Raffia",
+  "All",
+  "Women's Fashion",
+  "Men's Fashion",
+  "Accessories",
+  "Nigerian Styles",
+  "Fabrics",
+  "Traditional Wear",
 ];
