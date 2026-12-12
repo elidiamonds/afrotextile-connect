@@ -41,12 +41,12 @@ router.post("/newsletter/subscribe", async (req, res): Promise<void> => {
   const now = new Date();
   await db.insert(newsletterSubscriptionsTable).values({
     email: input.data.email,
-    status: "subscribed",
+    status: "pending",
     consentedAt: now,
     updatedAt: now,
   }).onConflictDoUpdate({
     target: newsletterSubscriptionsTable.email,
-    set: { status: "subscribed", consentedAt: now, updatedAt: now },
+    set: { status: "pending", consentedAt: now, updatedAt: now },
   });
 
   res.status(202).json({
