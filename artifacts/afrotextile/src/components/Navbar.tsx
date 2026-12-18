@@ -65,7 +65,7 @@ const Navbar = () => {
         </Link>
 
         {/* Desktop nav */}
-        <div className="hidden md:flex items-center gap-[22px]">
+        <div className="hidden xl:flex items-center gap-[22px]">
           {navLinks.map((link) => (
             <NavLink
               key={link.label}
@@ -147,7 +147,7 @@ const Navbar = () => {
           )}
           <button
             type="button"
-            className="rounded-sm text-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary md:hidden"
+            className="rounded-sm text-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary xl:hidden"
             onClick={() => setMobileOpen(!mobileOpen)}
             aria-expanded={mobileOpen}
             aria-controls="mobile-navigation"
@@ -164,7 +164,7 @@ const Navbar = () => {
       </div>
       {/* Mobile menu */}
       <div
-        className={`fixed inset-0 top-16 bg-background/60 backdrop-blur-sm transition-opacity duration-300 md:hidden ${
+        className={`fixed inset-0 top-16 bg-background/60 backdrop-blur-sm transition-opacity duration-300 xl:hidden ${
           mobileOpen ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"
         }`}
         aria-hidden={!mobileOpen}
