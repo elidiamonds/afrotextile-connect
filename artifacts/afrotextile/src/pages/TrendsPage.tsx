@@ -1,223 +1,208 @@
-import { useState, useEffect, useCallback } from "react";
-import { RefreshCw, ExternalLink, Search, Sparkles, AlertCircle, Clock } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
+import { useEffect, useState } from "react";
+import { Bookmark, ExternalLink, RefreshCw, Search, Sparkles } from "lucide-react";
+import { TrendSlideshow, type TrendPin } from "@/components/TrendSlideshow";
+import { NigerianFashionCarousel } from "@/components/NigerianFashionCarousel";
 
-interface PinItem {
-  title: string;
-  image: string;
-  link: string;
-  date: string;
-  source: "Nigerian" | "African";
-}
-
+type Feed = "nigerian" | "combined" | "african" | "saved" | string;
 interface TrendsResponse {
-  items: PinItem[];
-  source: string;
-  cached?: boolean;
+  items: TrendPin[];
   lastRefreshed?: string | null;
-  nextRefreshIn?: number | null;
-  refreshIntervalHours?: number;
   error?: string;
 }
 
-const PRESETS = [
-  { label: "African (Nigerian first)", feed: "combined" },
-  { label: "Nigerian Fashion", feed: "nigerian" },
-  { label: "African Fashion", feed: "african" },
+const presets = [
+  { label: "Nigerian fashion", feed: "nigerian" },
+  { label: "African fashion", feed: "combined" },
+  { label: "Across Africa", feed: "african" },
+  { label: "Saved looks", feed: "saved" },
 ];
+const storageKey = "afrotextile-saved-inspiration";
 
-const formatNext = (ms: number | null | undefined) => {
-  if (ms == null) return "soon";
-  const h = Math.floor(ms / (60 * 60 * 1000));
-  const m = Math.floor((ms % (60 * 60 * 1000)) / (60 * 1000));
-  if (h >= 1) return `${h}h ${m}m`;
-  return `${m}m`;
-};
-
-const formatTime = (iso: string | null | undefined) => {
-  if (!iso) return "—";
+function readSaved(): TrendPin[] {
   try {
-    return new Date(iso).toLocaleString(undefined, {
-      hour: "2-digit",
-      minute: "2-digit",
-      day: "numeric",
-      month: "short",
-    });
+    const value: unknown = JSON.parse(window.localStorage.getItem(storageKey) || "[]");
+    return Array.isArray(value) ? value.filter((pin) =>
+      pin && typeof pin.image === "string" && typeof pin.title === "string" &&
+      typeof pin.link === "string" && typeof pin.date === "string" &&
+      (pin.source === "Nigerian" || pin.source === "African")) : [];
   } catch {
-    return "—";
+    return [];
   }
-};
+}
 
-const TrendsPage = () => {
-  const [feed, setFeed] = useState("combined");
+export default function TrendsPage() {
+  const [feed, setFeed] = useState<Feed>("nigerian");
   const [custom, setCustom] = useState("");
+  const [customError, setCustomError] = useState("");
+  const [saved, setSaved] = useState<TrendPin[]>(readSaved);
   const [data, setData] = useState<TrendsResponse | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [refresh, setRefresh] = useState(0);
 
-  const fetchTrends = useCallback(async (f: string, force = false) => {
+  useEffect(() => {
+    if (feed === "saved") {
+      setLoading(false);
+      setError("");
+      return;
+    }
+    const controller = new AbortController();
     setLoading(true);
     setError("");
-    try {
-      const url = `/api/trends?feed=${encodeURIComponent(f)}${force ? "&refresh=1" : ""}`;
-      const res = await fetch(url);
-      const json: TrendsResponse = await res.json();
-      if (!res.ok) {
-        setError(json.error || "Failed to load trends");
-        setData(null);
-      } else {
-        setData(json);
-      }
-    } catch {
-      setError("Could not reach the trends service.");
-      setData(null);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+    setData(null);
+    const query = new URLSearchParams({ feed });
+    if (refresh > 0) query.set("refresh", "1");
+    fetch("/api/trends?" + query.toString(), { signal: controller.signal })
+      .then(async (response) => {
+        const body: TrendsResponse = await response.json();
+        if (!response.ok || !Array.isArray(body.items)) throw new Error(body.error || "Could not load Pinterest trends.");
+        if (!controller.signal.aborted) setData(body);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setError("Pinterest inspiration is unavailable right now.");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [feed, refresh]);
 
-  useEffect(() => {
-    fetchTrends(feed);
-  }, [feed, fetchTrends]);
-
-  // Auto-refresh on the same daily cadence as the server's scheduled task.
-  useEffect(() => {
-    const id = setInterval(() => fetchTrends(feed), 60 * 60 * 1000);
-    return () => clearInterval(id);
-  }, [feed, fetchTrends]);
-
-  const handleCustomSearch = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!custom.trim()) return;
-    setFeed(custom.trim().replace(/^https?:\/\/(www\.)?pinterest\.com\//, "").replace(/\.rss$/, ""));
+  const selectFeed = (next: string) => {
+    setFeed(next);
+    setRefresh(0);
+    setCustomError("");
   };
 
+  const toggleSaved = (pin: TrendPin) => {
+    setSaved((previous) => {
+      const exists = previous.some((item) => item.image === pin.image);
+      const next = exists ? previous.filter((item) => item.image !== pin.image) : [...previous, pin];
+      try { window.localStorage.setItem(storageKey, JSON.stringify(next)); } catch { /* Storage may be unavailable. */ }
+      return next;
+    });
+  };
+
+  const searchBoard = (event: React.FormEvent) => {
+    event.preventDefault();
+    let board = custom.trim();
+    if (board.startsWith("https://") || board.startsWith("http://")) {
+      try {
+        const url = new URL(board);
+        if (url.hostname !== "pinterest.com" && url.hostname !== "www.pinterest.com") throw new Error();
+        board = url.pathname;
+      } catch {
+        setCustomError("Enter a Pinterest board link or username/board.");
+        return;
+      }
+    }
+    board = board.replace(/^[/]+|[/]+$/g, "").replace(/[.]rss$/i, "");
+    if (!/^[a-z0-9_-]+[/][a-z0-9_-]+$/i.test(board)) {
+      setCustomError("Enter a Pinterest board link or username/board.");
+      return;
+    }
+    if (board === feed) {
+      setCustomError("");
+      setRefresh((value) => value + 1);
+    } else {
+      selectFeed(board);
+    }
+  };
+
+  const pins = feed === "saved" ? saved : data?.items ?? [];
+  const isSaved = (pin: TrendPin) => saved.some((item) => item.image === pin.image);
+
   return (
-    <div className="min-h-screen pt-24 pb-16">
-      <div className="container mx-auto px-4">
-        <div className="mb-8 space-y-3">
-          <div className="flex items-center gap-2">
-            <Sparkles className="w-5 h-5 text-primary" />
-            <span className="font-sans text-xs uppercase tracking-[0.3em] text-primary">Live Inspiration</span>
-          </div>
-          <h1 className="text-4xl md:text-5xl font-serif font-bold text-foreground">Trend Inspiration</h1>
-          <p className="text-muted-foreground font-sans max-w-2xl">
-            Fresh fashion styles pulled from Pinterest and refreshed automatically every day. Nigerian trends are prioritised so the newest looks stay front and centre.
+    <div className="min-h-screen pb-20 pt-24">
+      <div className="container mx-auto max-w-7xl px-4 sm:px-6">
+        <header className="mb-8 max-w-3xl">
+          <p className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.24em] text-primary">
+            <Sparkles className="h-4 w-4" /> Afrotextile inspiration
           </p>
+          <h1 className="font-serif text-4xl font-bold tracking-tight text-foreground sm:text-6xl">Fashion trends</h1>
+          <p className="mt-3 max-w-2xl text-base leading-7 text-muted-foreground">
+            Discover Nigerian looks and African fashion ideas from Pinterest. Browse the slideshow or save your favourites for later.
+          </p>
+        </header>
+
+        <div className="mb-7 flex flex-wrap gap-2" aria-label="Trend feeds">
+          {presets.map((preset) => (
+            <button key={preset.feed} type="button" onClick={() => selectFeed(preset.feed)}
+              aria-pressed={feed === preset.feed}
+              className={"rounded-full border px-4 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring " +
+                (feed === preset.feed ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-foreground hover:border-primary")}>
+              {preset.label}
+            </button>
+          ))}
         </div>
 
-        {/* Daily refresh schedule */}
-        {data && (
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mb-6 text-xs font-sans text-muted-foreground">
-            <span className="inline-flex items-center gap-1.5">
-              <Clock className="w-3.5 h-3.5 text-primary" />
-              Auto-refreshed every {data.refreshIntervalHours ?? 24}h
-            </span>
-            <span>Last refreshed: {formatTime(data.lastRefreshed)}</span>
-            <span>Next refresh in {formatNext(data.nextRefreshIn)}</span>
+        {loading && feed !== "saved" ? (
+          <div role="status" className="aspect-[4/3] animate-pulse rounded-2xl bg-muted md:aspect-[2.6/1] motion-reduce:animate-none">
+            <span className="sr-only">Loading fashion inspiration</span>
           </div>
-        )}
-
-        {/* Controls */}
-        <div className="flex flex-col md:flex-row gap-4 mb-8">
-          <div className="flex gap-2 flex-wrap">
-            {PRESETS.map((p) => (
-              <button
-                key={p.feed}
-                onClick={() => setFeed(p.feed)}
-                className={`px-4 h-10 rounded-md text-sm font-sans border transition-colors ${
-                  feed === p.feed
-                    ? "border-primary bg-primary text-primary-foreground"
-                    : "border-border bg-muted text-foreground hover:border-primary"
-                }`}
-              >
-                {p.label}
-              </button>
-            ))}
-          </div>
-          <form onSubmit={handleCustomSearch} className="flex gap-2 flex-1 md:max-w-md">
-            <Input
-              value={custom}
-              onChange={(e) => setCustom(e.target.value)}
-              placeholder="Custom board — e.g. username/board"
-              className="font-sans"
-            />
-            <Button type="submit" variant="heroOutline" size="icon" aria-label="Search board">
-              <Search className="w-4 h-4" />
-            </Button>
-          </form>
-          <Button variant="hero" onClick={() => fetchTrends(feed, true)} disabled={loading}>
-            <RefreshCw className={`w-4 h-4 mr-2 ${loading ? "animate-spin" : ""}`} /> Refresh now
-          </Button>
-        </div>
-
-        {error && (
-          <div className="flex items-center gap-2 text-destructive font-sans text-sm mb-6">
-            <AlertCircle className="w-4 h-4" /> {error}
-          </div>
-        )}
-
-        {data && (
-          <div className="flex items-center gap-3 mb-6">
-            <Badge variant="outline" className="font-sans text-xs uppercase tracking-wider">
-              {data.items.length} pins
-            </Badge>
-            {data.cached && <span className="text-xs text-muted-foreground font-sans">from cache</span>}
-          </div>
-        )}
-
-        {/* Masonry grid */}
-        {loading && !data ? (
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-            {Array.from({ length: 8 }).map((_, i) => (
-              <div key={i} className="aspect-[3/4] bg-muted rounded-sm animate-pulse" />
-            ))}
-          </div>
+        ) : pins.length > 0 ? (
+          <TrendSlideshow key={feed} pins={pins} />
+        ) : feed === "saved" ? (
+          <p className="rounded-2xl border border-border bg-card p-8 text-muted-foreground">No saved looks yet. Use the bookmark on any look below to save it here.</p>
         ) : (
-          <div className="columns-2 md:columns-3 lg:columns-4 gap-4 [column-fill:_balance]">
-            {data?.items.map((pin, i) => (
-              <a
-                key={i}
-                href={pin.link}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="group mb-4 block break-inside-avoid relative overflow-hidden rounded-sm bg-muted"
-              >
-                <img
-                  src={pin.image}
-                  alt={pin.title}
-                  loading="lazy"
-                  className="w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                />
-                <span
-                  className={`absolute top-2 left-2 px-2 py-0.5 rounded-full text-[10px] font-sans font-semibold uppercase tracking-wider ${
-                    pin.source === "Nigerian"
-                      ? "bg-primary text-primary-foreground"
-                      : "bg-background/80 text-foreground backdrop-blur"
-                  }`}
-                >
-                  {pin.source}
-                </span>
-                <div className="absolute inset-0 bg-gradient-to-t from-background/90 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
-                <div className="absolute bottom-0 left-0 right-0 p-3 opacity-0 group-hover:opacity-100 transition-opacity">
-                  <p className="text-xs font-sans text-foreground line-clamp-2 leading-snug">{pin.title}</p>
-                  <span className="inline-flex items-center gap-1 text-[10px] text-primary font-sans mt-1">
-                    View on Pinterest <ExternalLink className="w-3 h-3" />
-                  </span>
-                </div>
-              </a>
-            ))}
+          <div className="space-y-4">
+            <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4">
+              <p className="text-sm text-muted-foreground">{error || "No Pinterest looks are available for this feed yet."} Explore the editorial edit below.</p>
+              <button type="button" onClick={() => setRefresh((value) => value + 1)}
+                className="inline-flex items-center gap-2 rounded-lg border border-border px-4 py-2 text-sm hover:border-primary">
+                <RefreshCw className="h-4 w-4" /> Try again
+              </button>
+            </div>
+            <NigerianFashionCarousel />
           </div>
         )}
 
-        {data && data.items.length === 0 && !error && (
-          <p className="text-center py-20 text-muted-foreground font-sans">No pins found for this board.</p>
-        )}
+        <div className="mt-10 flex flex-col gap-4 border-t border-border pt-7 lg:flex-row lg:items-center lg:justify-between">
+          <div>
+            <h2 className="font-serif text-2xl font-bold text-foreground">Explore the looks</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {feed === "saved" ? "Saved on this device." : pins.length + " looks from Pinterest"}
+              {feed !== "saved" && data?.lastRefreshed ? " · Feed updated " + new Date(data.lastRefreshed).toLocaleDateString() : ""}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <form onSubmit={searchBoard} className="flex min-w-0 gap-2">
+              <label htmlFor="board-search" className="sr-only">Pinterest board</label>
+              <input id="board-search" value={custom} onChange={(event) => setCustom(event.target.value)}
+                placeholder="Pinterest board link" className="min-w-0 rounded-lg border border-input bg-card px-3 py-2 text-sm text-foreground" />
+              <button type="submit" aria-label="Search Pinterest board" className="rounded-lg border border-border px-3 hover:border-primary">
+                <Search className="h-4 w-4" />
+              </button>
+            </form>
+            {feed !== "saved" && <button type="button" disabled={loading} onClick={() => setRefresh((value) => value + 1)}
+              className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm hover:border-primary disabled:opacity-50">
+              <RefreshCw className="h-4 w-4" /> Refresh
+            </button>}
+          </div>
+        </div>
+        {customError && <p role="alert" className="mt-2 text-sm text-destructive">{customError}</p>}
+        <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+          {pins.map((pin) => (
+            <article key={pin.image} className="overflow-hidden rounded-xl border border-border bg-card">
+              <div className="relative aspect-[3/4] overflow-hidden bg-muted">
+                {pin.link ? <a href={pin.link} target="_blank" rel="noopener noreferrer" aria-label={"View " + pin.title + " on Pinterest"}>
+                  <img src={pin.image} alt={pin.title} loading="lazy" className="h-full w-full object-cover transition-transform duration-500 hover:scale-105 motion-reduce:transition-none" />
+                </a> : <img src={pin.image} alt={pin.title} loading="lazy" className="h-full w-full object-cover" />}
+                <button type="button" onClick={() => toggleSaved(pin)} aria-label={isSaved(pin) ? "Remove saved look" : "Save look"}
+                  aria-pressed={isSaved(pin)} className={"absolute right-2 top-2 flex h-10 w-10 items-center justify-center rounded-full shadow " +
+                    (isSaved(pin) ? "bg-primary text-primary-foreground" : "bg-background text-foreground")}>
+                  <Bookmark className={"h-4 w-4 " + (isSaved(pin) ? "fill-current" : "")} />
+                </button>
+              </div>
+              <div className="p-3">
+                <h3 className="line-clamp-2 font-sans text-sm font-semibold text-foreground">{pin.title}</h3>
+                {pin.link && <a href={pin.link} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex items-center gap-1 text-xs text-primary">
+                  Pinterest <ExternalLink className="h-3 w-3" />
+                </a>}
+              </div>
+            </article>
+          ))}
+        </div>
       </div>
     </div>
   );
-};
-
-export default TrendsPage;
+}

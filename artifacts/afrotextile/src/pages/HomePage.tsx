@@ -82,7 +82,7 @@ const HomePage = () => {
                 <Link to="/shop">Explore Marketplace <ArrowRight className="ml-2 w-4 h-4" /></Link>
               </Button>
               <Button asChild variant="heroOutline" size="lg" className="text-base px-8">
-                <Link to="/vendor">Sell on Afrotextile</Link>
+                <Link to="/trends">Explore fashion trends <ArrowRight className="ml-2 w-4 h-4" /></Link>
               </Button>
             </div>
 

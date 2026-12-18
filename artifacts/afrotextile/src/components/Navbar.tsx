@@ -9,6 +9,7 @@ import { useTheme } from "next-themes";
 
 const navLinks = [
   { label: "Shop", to: "/shop" },
+  { label: "Trends", to: "/trends" },
   { label: "Style Lab", to: "/style-lab" },
   { label: "Trend Desk", to: "/trend-desk" },
   { label: "Collections", to: "/shop" },
@@ -69,7 +70,7 @@ const Navbar = () => {
             <NavLink
               key={link.label}
               to={link.to}
-              className={({ isActive }) => `relative py-2 font-sans uppercase tracking-widest transition-colors after:absolute after:inset-x-0 after:-bottom-0.5 after:h-px after:origin-left after:bg-primary after:transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary text-[12px] text-center text-[#167a09] ml-[0px] mr-[0px] pl-[0px] pr-[0px] font-bold ${isActive ? "text-primary after:scale-x-100" : "after:scale-x-0 hover:text-primary hover:after:scale-x-100"}`}
+              className={({ isActive }) => `relative py-2 font-sans uppercase tracking-widest transition-colors after:absolute after:inset-x-0 after:-bottom-0.5 after:h-px after:origin-left after:bg-primary after:transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary text-[12px] text-center text-foreground/80 ml-[0px] mr-[0px] pl-[0px] pr-[0px] font-bold ${isActive ? "text-primary after:scale-x-100" : "after:scale-x-0 hover:text-primary hover:after:scale-x-100"}`}
               data-testid={`link-nav-${link.label.toLowerCase().replaceAll(" ", "-")}`}
             >
               {link.label}
