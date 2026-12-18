@@ -1,4 +1,5 @@
 import app from "./app";
+import { mountWebApp } from "./lib/serveWeb";
 import { logger } from "./lib/logger";
 import { startProductImageCleanupWorker } from "./lib/productImageCleanup";
 
@@ -14,6 +15,10 @@ const port = Number(rawPort);
 
 if (Number.isNaN(port) || port <= 0) {
   throw new Error(`Invalid PORT value: "${rawPort}"`);
+}
+
+if (process.env.SERVE_WEB === "1") {
+  mountWebApp(app, process.env.WEB_DIST_DIR || "artifacts/afrotextile/dist/public");
 }
 
 app.listen(port, (err) => {

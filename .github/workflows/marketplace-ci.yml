@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, phase-4-marketplace-reliability]
+    branches: [main, phase-4-marketplace-reliability, codex/public-deployment]
 
 permissions:
   contents: read
@@ -57,7 +57,9 @@ jobs:
           pnpm --filter @workspace/api-server typecheck
       - name: API unit and database integration tests
         run: pnpm --filter @workspace/api-server test
-      - name: Build marketplace web
-        run: pnpm --filter @workspace/afrotextile build
-      - name: Build API server
-        run: pnpm --filter @workspace/api-server build
+      - name: Build public deployment
+        run: pnpm run build:public
+      - name: Check deployment scripts
+        run: |
+          node --check scripts/start-public.mjs
+          node --check scripts/check-public-deployment.mjs

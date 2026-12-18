@@ -4,6 +4,9 @@
   "license": "MIT",
   "scripts": {
     "preinstall": "sh -c 'rm -f package-lock.json yarn.lock; case \"$npm_config_user_agent\" in pnpm/*) ;; *) echo \"Use pnpm instead\" >&2; exit 1 ;; esac'",
+    "build:public": "pnpm run typecheck:libs && pnpm --filter @workspace/afrotextile run typecheck && pnpm --filter @workspace/api-server run typecheck && pnpm --filter @workspace/afrotextile run build && pnpm --filter @workspace/api-server run build",
+    "start:public": "node scripts/start-public.mjs",
+    "check:public": "node scripts/check-public-deployment.mjs",
     "build": "pnpm run typecheck && pnpm -r --if-present run build",
     "typecheck:libs": "tsc --build",
     "typecheck:afrotextile": "pnpm run typecheck:libs && pnpm --filter @workspace/afrotextile run typecheck",
