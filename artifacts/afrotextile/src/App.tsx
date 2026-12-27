@@ -83,6 +83,7 @@ const App = () => (
                       path="/vendor/onboard"
                       element={<VendorOnboardingPage />}
                     />
+                    <Route path="/vendor/dashboard" element={<Navigate to="/vendor" replace />} />
                     <Route
                       path="/vendor/dashboard/:id"
                       element={

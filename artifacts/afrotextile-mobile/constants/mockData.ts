@@ -1,9 +1,23 @@
+export interface ShopifyProductVariant {
+  id: string;
+  title: string;
+  price: number;
+  currencyCode: string;
+  availableForSale: boolean;
+  quantityAvailable: number | null;
+  selectedOptions: Array<{ name: string; value: string }>;
+}
+
 export interface Product {
   id: string;
   name: string;
   price: number;
   originalPrice?: number;
   imageKey: string;
+  imageUrl?: string;
+  currencyCode?: string;
+  shopifyProductId?: string;
+  variants?: ShopifyProductVariant[];
   category: string;
   vendor: string;
   vendorId: string;
