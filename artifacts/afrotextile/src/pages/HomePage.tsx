@@ -124,7 +124,7 @@ const HomePage = () => {
               Fashion.
             </h1>
             <p className="text-lg text-muted-foreground max-w-md mx-auto font-sans leading-relaxed">
-              From Lagos ateliers to Cape Town boutiques — shop from thousands of verified African designers, fabric merchants, and artisans on one trusted marketplace.
+              From Lagos ateliers to Cape Town boutiques — discover independent African designers, fabric merchants, and artisans in one growing marketplace.
             </p>
 
             <form onSubmit={handleSearch} className="relative max-w-lg mx-auto">

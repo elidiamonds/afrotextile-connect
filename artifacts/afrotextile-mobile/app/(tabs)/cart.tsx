@@ -45,8 +45,14 @@ export default function CartScreen() {
       }
       await Linking.openURL(checkoutUrl.toString());
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      clearCart();
-      Alert.alert("Checkout opened", "Complete your shipping and payment details on Shopify to place your order.");
+      Alert.alert(
+        "Checkout opened",
+        "Complete shipping and payment on Shopify. Your cart is being kept here until you decide to clear it.",
+        [
+          { text: "Keep cart", style: "cancel" },
+          { text: "Clear cart", style: "destructive", onPress: clearCart },
+        ],
+      );
     } catch (error) {
       Alert.alert(
         "Checkout could not be opened",
