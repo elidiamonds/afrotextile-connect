@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@clerk/react";
 import { useParams, Link } from "react-router-dom";
 import {
@@ -17,6 +18,7 @@ import {
   useGetStorefront,
 } from "@workspace/api-client-react";
 import { mapApiProduct } from "@/lib/product-mapper";
+import type { Product } from "@/types";
 
 const SAVED_VENDORS_KEY = "afrotextile-saved-vendors-v1";
 
@@ -47,6 +49,29 @@ const VendorPage = () => {
       retry: false,
     },
   });
+  const shopifyProductsQuery = useQuery({
+    queryKey: ["shopify-public-vendor-products", id],
+    queryFn: async () => {
+      const response = await fetch("/api/shopify/storefronts/" + encodeURIComponent(id ?? "") + "/products");
+      const payload = await response.json() as Product[] | { error?: string };
+      if (!response.ok) {
+        const message = !Array.isArray(payload) && payload.error ? payload.error : "Vendor products could not be loaded."; 
+        throw new Error(message);
+      }
+      if (!Array.isArray(payload)) throw new Error("The vendor product response was invalid.");
+      return payload;
+    },
+    enabled: Boolean(storedVendor?.id && storedVendor.status === "approved"),
+    staleTime: 60_000,
+  });
+  const internalVendorProducts = (storedVendor?.products ?? []).map(mapApiProduct);
+  const shopifyVendorProducts = shopifyProductsQuery.data ?? [];
+  const vendorProducts: Product[] = [
+    ...shopifyVendorProducts,
+    ...internalVendorProducts.filter((product) =>
+      !shopifyVendorProducts.some((shopifyProduct) => shopifyProduct.id === product.id),
+    ),
+  ];
   const vendor = storedVendor
     ? {
         id: storedVendor.id,
@@ -54,12 +79,11 @@ const VendorPage = () => {
         logo: storedVendor.logoUrl ?? "",
         description: storedVendor.description,
         location: storedVendor.location,
-        productCount: storedVendor.products?.length ?? 0,
+        productCount: vendorProducts.length,
         rating: 0,
         verified: storedVendor.status === "approved",
       }
     : undefined;
-  const vendorProducts = (storedVendor?.products ?? []).map(mapApiProduct);
   const isSaved = vendor ? savedVendorIds.includes(vendor.id) : false;
 
   useEffect(() => {
@@ -234,15 +258,22 @@ const VendorPage = () => {
           </p>
         </div>
 
-        {vendorProducts.length > 0 ? (
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+        {shopifyProductsQuery.isLoading ? (
+          <div role="status" className="py-16 text-center text-sm text-muted-foreground">Loading vendor products…</div>
+        ) : shopifyProductsQuery.isError ? (
+          <div role="alert" className="py-12 text-center">
+            <p className="text-sm text-muted-foreground">Shopify products could not be loaded. {shopifyProductsQuery.error instanceof Error ? shopifyProductsQuery.error.message : ""}</p>
+            <Button type="button" variant="outline" className="mt-4" onClick={() => void shopifyProductsQuery.refetch()}>Try again</Button>
+          </div>
+        ) : vendorProducts.length > 0 ? (
+          <div className="grid grid-cols-2 gap-6 md:grid-cols-3 lg:grid-cols-4">
             {vendorProducts.map((p) => (
               <ProductCard key={p.id} product={p} />
             ))}
           </div>
         ) : (
-          <div className="text-center py-16 text-muted-foreground font-sans">
-            This vendor hasn't listed products yet.
+          <div className="py-16 text-center font-sans text-muted-foreground">
+            This vendor has not published products yet.
           </div>
         )}
       </div>

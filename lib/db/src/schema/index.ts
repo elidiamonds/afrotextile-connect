@@ -27,3 +27,5 @@ export * from "./shopifyVendorProducts";
 export * from "./vendorFollows";
 export * from "./vendorConversations";
 export * from "./vendorMessages";
+export * from "./newsletterSubscriptions";
+export * from "./trendDeskDecisions";

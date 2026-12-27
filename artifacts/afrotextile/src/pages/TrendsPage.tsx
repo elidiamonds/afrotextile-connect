@@ -1,16 +1,16 @@
 import { useEffect, useState } from "react";
-import { Bookmark, ExternalLink, RefreshCw, Search, Sparkles } from "lucide-react";
+import { Bookmark, ExternalLink, RefreshCw, Sparkles } from "lucide-react";
 import { TrendSlideshow, type TrendPin } from "@/components/TrendSlideshow";
 import { NigerianFashionCarousel } from "@/components/NigerianFashionCarousel";
 
-type Feed = "nigerian" | "combined" | "african" | "saved" | string;
+type Feed = "nigerian" | "combined" | "african" | "saved";
 interface TrendsResponse {
   items: TrendPin[];
   lastRefreshed?: string | null;
   error?: string;
 }
 
-const presets = [
+const presets: { label: string; feed: Feed }[] = [
   { label: "Nigerian fashion", feed: "nigerian" },
   { label: "African fashion", feed: "combined" },
   { label: "Across Africa", feed: "african" },
@@ -32,8 +32,6 @@ function readSaved(): TrendPin[] {
 
 export default function TrendsPage() {
   const [feed, setFeed] = useState<Feed>("nigerian");
-  const [custom, setCustom] = useState("");
-  const [customError, setCustomError] = useState("");
   const [saved, setSaved] = useState<TrendPin[]>(readSaved);
   const [data, setData] = useState<TrendsResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -51,8 +49,7 @@ export default function TrendsPage() {
     setError("");
     setData(null);
     const query = new URLSearchParams({ feed });
-    if (refresh > 0) query.set("refresh", "1");
-    fetch("/api/trends?" + query.toString(), { signal: controller.signal })
+    fetch("/api/trends?" + query.toString(), { signal: controller.signal, cache: "no-store" })
       .then(async (response) => {
         const body: TrendsResponse = await response.json();
         if (!response.ok || !Array.isArray(body.items)) throw new Error(body.error || "Could not load Pinterest trends.");
@@ -67,10 +64,9 @@ export default function TrendsPage() {
     return () => controller.abort();
   }, [feed, refresh]);
 
-  const selectFeed = (next: string) => {
+  const selectFeed = (next: Feed) => {
     setFeed(next);
     setRefresh(0);
-    setCustomError("");
   };
 
   const toggleSaved = (pin: TrendPin) => {
@@ -80,32 +76,6 @@ export default function TrendsPage() {
       try { window.localStorage.setItem(storageKey, JSON.stringify(next)); } catch { /* Storage may be unavailable. */ }
       return next;
     });
-  };
-
-  const searchBoard = (event: React.FormEvent) => {
-    event.preventDefault();
-    let board = custom.trim();
-    if (board.startsWith("https://") || board.startsWith("http://")) {
-      try {
-        const url = new URL(board);
-        if (url.hostname !== "pinterest.com" && url.hostname !== "www.pinterest.com") throw new Error();
-        board = url.pathname;
-      } catch {
-        setCustomError("Enter a Pinterest board link or username/board.");
-        return;
-      }
-    }
-    board = board.replace(/^[/]+|[/]+$/g, "").replace(/[.]rss$/i, "");
-    if (!/^[a-z0-9_-]+[/][a-z0-9_-]+$/i.test(board)) {
-      setCustomError("Enter a Pinterest board link or username/board.");
-      return;
-    }
-    if (board === feed) {
-      setCustomError("");
-      setRefresh((value) => value + 1);
-    } else {
-      selectFeed(board);
-    }
   };
 
   const pins = feed === "saved" ? saved : data?.items ?? [];
@@ -164,22 +134,11 @@ export default function TrendsPage() {
               {feed !== "saved" && data?.lastRefreshed ? " · Feed updated " + new Date(data.lastRefreshed).toLocaleDateString() : ""}
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <form onSubmit={searchBoard} className="flex min-w-0 gap-2">
-              <label htmlFor="board-search" className="sr-only">Pinterest board</label>
-              <input id="board-search" value={custom} onChange={(event) => setCustom(event.target.value)}
-                placeholder="Pinterest board link" className="min-w-0 rounded-lg border border-input bg-card px-3 py-2 text-sm text-foreground" />
-              <button type="submit" aria-label="Search Pinterest board" className="rounded-lg border border-border px-3 hover:border-primary">
-                <Search className="h-4 w-4" />
-              </button>
-            </form>
-            {feed !== "saved" && <button type="button" disabled={loading} onClick={() => setRefresh((value) => value + 1)}
-              className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm hover:border-primary disabled:opacity-50">
-              <RefreshCw className="h-4 w-4" /> Refresh
-            </button>}
-          </div>
+          {feed !== "saved" && <button type="button" disabled={loading} onClick={() => setRefresh((value) => value + 1)}
+            className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm hover:border-primary disabled:opacity-50">
+            <RefreshCw className="h-4 w-4" /> Reload feed
+          </button>}
         </div>
-        {customError && <p role="alert" className="mt-2 text-sm text-destructive">{customError}</p>}
         <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
           {pins.map((pin) => (
             <article key={pin.image} className="overflow-hidden rounded-xl border border-border bg-card">

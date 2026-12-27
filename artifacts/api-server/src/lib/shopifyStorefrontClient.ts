@@ -47,12 +47,23 @@ async function getShopifyStorefrontConfig(
     return cachedConfig.value;
   }
 
+  const envDomain = process.env.SHOPIFY_STORE_DOMAIN?.trim();
+  const envToken = process.env.SHOPIFY_STOREFRONT_ACCESS_TOKEN;
+  if (envDomain && envToken) {
+    const shopDomain = envDomain.replace(/^https?:\/\//i, "").replace(/\/$/, "");
+    if (!/^[a-z0-9][a-z0-9.-]*\.myshopify\.com$/i.test(shopDomain)) {
+      throw new Error("SHOPIFY_STORE_DOMAIN must be the store's *.myshopify.com domain.");
+    }
+    cachedConfig = {
+      value: { shopDomain, storefrontAccessToken: envToken },
+      expiresAt: Date.now() + CONFIG_CACHE_TTL_MS,
+    };
+    return cachedConfig.value;
+  }
+
   const connection = getConnectionRequest();
   const response = await fetch(connection.url, {
-    headers: {
-      Accept: "application/json",
-      X_REPLIT_TOKEN: connection.token,
-    },
+    headers: { Accept: "application/json", X_REPLIT_TOKEN: connection.token },
     cache: "no-store",
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
@@ -64,14 +75,11 @@ async function getShopifyStorefrontConfig(
   const payload = (await response.json()) as ShopifyConnectionResponse;
   const settings = payload.items?.[0]?.settings;
   if (!settings?.shop_domain || !settings.storefront_access_token) {
-    throw new Error("The Shopify connection is missing Storefront access.");
+    throw new Error("Configure SHOPIFY_STORE_DOMAIN and SHOPIFY_STOREFRONT_ACCESS_TOKEN, or connect Shopify through Replit.");
   }
 
   cachedConfig = {
-    value: {
-      shopDomain: settings.shop_domain,
-      storefrontAccessToken: settings.storefront_access_token,
-    },
+    value: { shopDomain: settings.shop_domain, storefrontAccessToken: settings.storefront_access_token },
     expiresAt: Date.now() + CONFIG_CACHE_TTL_MS,
   };
   return cachedConfig.value;
