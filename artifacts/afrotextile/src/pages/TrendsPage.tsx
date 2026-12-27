@@ -10,7 +10,7 @@ interface TrendsResponse {
   error?: string;
 }
 
-const presets = [
+const presets: { label: string; feed: Feed }[] = [
   { label: "Nigerian fashion", feed: "nigerian" },
   { label: "African fashion", feed: "combined" },
   { label: "Across Africa", feed: "african" },
