@@ -64,10 +64,9 @@ export default function TrendsPage() {
     return () => controller.abort();
   }, [feed, refresh]);
 
-  const selectFeed = (next: string) => {
+  const selectFeed = (next: Feed) => {
     setFeed(next);
     setRefresh(0);
-    setCustomError("");
   };
 
   const toggleSaved = (pin: TrendPin) => {
